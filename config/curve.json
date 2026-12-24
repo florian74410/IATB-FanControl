@@ -1,6 +1,6 @@
 {
-  "name": "MacBookPro8,1 - courbe à paliers",
-  "description": "Simulation uniquement. Références: 30 °C = 35 %, 50 °C = 50 %, 70 °C = 70 %, 86 °C = 100 %. Interpolation linéaire entre les points.",
+  "name": "MacBookPro8,1 - courbe linéaire par défaut",
+  "description": "Simulation uniquement. Profil LINEAR. Références: 30 °C = 35 %, 50 °C = 50 %, 70 °C = 70 %, 86 °C = 100 %. Interpolation linéaire entre les points.",
   "fan_min_rpm": 2000,
   "fan_max_rpm": 6200,
   "zero_rpm": {

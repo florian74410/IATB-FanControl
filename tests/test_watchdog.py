@@ -3,7 +3,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from src import iatb_fan_watchdog as watchdog
 
@@ -34,6 +34,19 @@ class WatchdogTests(unittest.TestCase):
         self.assertEqual(data["controller"], "conflict")
         self.assertIn("CONFLIT", data["message"])
         self.assertFalse(data["hardware_writes_enabled"])
+
+    def test_iatb_is_detected_when_controller_and_write_mode_are_active(self):
+        with tempfile.TemporaryDirectory() as temp:
+            env_file = Path(temp) / "controller.env"
+            env_file.write_text("IATB_FAN_HARDWARE_WRITES=enabled\\n", encoding="utf-8")
+            with patch.object(watchdog, "ENV_FILE", env_file):
+                data = watchdog.collect_status(self.runner_for({
+                    "mbpfan.service": "inactive",
+                    "iatb-fan-controller.service": "active",
+                }))
+        self.assertEqual(data["controller"], "iatb")
+        self.assertTrue(data["hardware_writes_enabled"])
+        self.assertTrue(data["handover_ready"])
 
     def test_missing_mbpfan_is_not_assumed_safe(self):
         data = watchdog.collect_status(self.runner_for({

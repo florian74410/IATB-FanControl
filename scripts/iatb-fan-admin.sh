@@ -72,6 +72,26 @@ case "$ACTION" in
     fi
     echo "IATB pilote maintenant les ventilateurs."
     ;;
+  sync)
+    install_files
+    if systemctl is-active --quiet iatb-fan-controller.service && grep -Eq '^[[:space:]]*IATB_FAN_HARDWARE_WRITES=enabled[[:space:]]*
+  *)
+    echo "Usage : $0 install|watchdog|iatb|mbpfan|sync [courbe.json] [regles.json]" >&2
+    exit 2
+    ;;
+esac
+ "$CONFIG/controller.env"; then
+      if ! systemctl restart iatb-fan-controller.service; then
+        set_mode disabled
+        systemctl disable iatb-fan-controller.service || true
+        systemctl stop iatb-fan-controller.service || true
+        systemctl start mbpfan.service || true
+        echo "Échec de l'application des réglages : retour vers mbpfan." >&2
+        exit 1
+      fi
+    fi
+    echo "Réglages IATB synchronisés."
+    ;;
   mbpfan)
     install_files
     set_mode disabled

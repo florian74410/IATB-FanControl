@@ -228,7 +228,7 @@ class FanControlGUI(tk.Tk):
 
     def apply_profile(self):
         name=self.profile.get()
-        source=Path(__file__).resolve().parent.parent/"config"/("curve.json" if name.startswith("LINEAR") else "curve-step.json")
+        source=CONFIG/"profiles"/("curve-linear.json" if name.startswith("LINEAR") else "curve-step.json")
         if not source.exists():
             messagebox.showerror("Profil absent",f"Fichier de profil introuvable : {source}"); return
         try:

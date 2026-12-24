@@ -56,6 +56,27 @@ class WatchdogTests(unittest.TestCase):
         self.assertEqual(data["controller"], "unknown")
         self.assertIn("ATTENTION", data["message"])
 
+    def test_watchdog_starts_mbpfan_when_no_controller_is_active(self):
+        states = {
+            "mbpfan.service": "inactive",
+            "iatb-fan-controller.service": "inactive",
+        }
+        calls = []
+        def runner(args, **kwargs):
+            calls.append(args)
+            unit = args[-1]
+            if args[:2] == ["systemctl", "start"]:
+                states["mbpfan.service"] = "active"
+                return subprocess.CompletedProcess(args, 0, stdout="", stderr="")
+            state = states.get(unit, "unknown")
+            return subprocess.CompletedProcess(args, 0 if state == "active" else 3,
+                                               stdout=state + "\\n", stderr="")
+        with patch.object(watchdog, "ENV_FILE", Path("/nonexistent/iatb-fan-controller.env")):
+            data = watchdog.collect_status(runner)
+        self.assertIn(["systemctl", "start", "mbpfan.service"], calls)
+        self.assertEqual(data["controller"], "mbpfan")
+        self.assertTrue(data["recovery_attempted"])
+
     def test_systemctl_failure_returns_unknown(self):
         def fail(*args, **kwargs):
             raise OSError("systemctl unavailable")

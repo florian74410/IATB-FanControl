@@ -16,7 +16,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 BASE = Path.home() / ".config" / "iatb-fan"
 CURVE_PATH = BASE / "curve.json"
 RULES_PATH = BASE / "rules.json"
@@ -172,7 +172,7 @@ def status_data() -> dict[str, Any]:
         curve = load_json(CURVE_PATH)
         validate_curve(curve)
         curve_error = None
-    except (OSError, ValueError, sqlite3.Error, json.JSONDecodeError) as exc:
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
         curve, curve_error = {}, str(exc)
     temp = read_cpu_temperature()
     minimum, maximum = int(fan["min"] or 2000), int(fan["max"] or 6200)
@@ -403,7 +403,7 @@ def main() -> int:
     args = build_parser().parse_args()
     try:
         return int(args.func(args))
-    except (OSError, ValueError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError, sqlite3.Error, json.JSONDecodeError) as exc:
         print(f"Erreur : {exc}", file=sys.stderr)
         logging.exception("Commande échouée")
         return 1

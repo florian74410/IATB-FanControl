@@ -1,0 +1,26 @@
+[Unit]
+Description=IATB-FanControl watchdog (read-only prototype)
+Documentation=https://github.com/florian74410/IATB-FanControl
+After=local-fs.target
+Wants=mbpfan.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/local/lib/iatb-fan/iatb_fan_watchdog.py
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=5
+UMask=0022
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/run/iatb-fan
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+
+[Install]
+WantedBy=multi-user.target

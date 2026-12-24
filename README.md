@@ -1,6 +1,6 @@
 # IATB-FanControl
 
-Petit outil Python 3 (bibliothèque standard uniquement) pour surveiller les températures et simuler une courbe de ventilation sur Linux, notamment MacBookPro8,1. Version actuelle : 0.3.0.
+Petit outil Python 3 (bibliothèque standard uniquement) pour surveiller les températures et simuler une courbe de ventilation sur Linux, notamment MacBookPro8,1. Version actuelle : 0.4.0.
 
 ## Sécurité — version initiale
 
@@ -29,6 +29,21 @@ python3 -m unittest discover -s tests -v
 ```
 
 Quitter le tableau de bord avec `q`. Le tableau de bord enregistre un relevé à chaque rafraîchissement (environ une fois par seconde). La commande `iatb-fan status` enregistre également un relevé ponctuel.
+
+
+## Moteur de règles (simulation uniquement)
+
+Le tableau de bord évalue les règles à chaque rafraîchissement et affiche la règle appliquée ainsi que les drapeaux actifs. Elles modifient uniquement la cible calculée, jamais la vitesse réelle du ventilateur.
+
+Priorité : **THERMAL_MAX > THERMAL_GUARD > POWERFUL > LOW_IDLE > CURVE**.
+
+- **LOW_IDLE** : sous 20 % de charge CPU, cible minimale matérielle (2000 tr/min par défaut); désactivation au-dessus de 25 %.
+- **POWERFUL** : au-dessus de 90 % de charge, cible de 85 % du maximum; désactivation sous 80 %.
+- **THERMAL_GUARD** : activation à 70 °C; demande au moins 70 %; effacement après 10 secondes continues sous 65 °C.
+- **THERMAL_MAX** : activation à 86 °C; demande 100 %; effacement après 10 secondes continues sous 82 °C.
+- **ZERO RPM** : désactivé et explicitement refusé par le chargeur de règles.
+
+Les états thermiques restent en mémoire pendant la session du tableau de bord. Une commande status ponctuelle commence une nouvelle évaluation et ne remplace pas l'historique de la session interactive. Les colonnes rule_action et active_rules sont ajoutées automatiquement aux anciennes bases SQLite lors de leur prochaine écriture.
 
 ## Configuration
 

@@ -1,0 +1,21 @@
+{
+  "name": "MacBookPro8,1 - courbe à paliers",
+  "description": "Simulation uniquement. MINI = 2000 RPM (32.26 % de 6200). Paliers : 39 °C MINI, 40 °C 50 %, 69 °C 50 %, 70 °C 70 %, 85 °C 70 %, 86 °C 100 %.",
+  "fan_min_rpm": 2000,
+  "fan_max_rpm": 6200,
+  "zero_rpm": {
+    "enabled": false,
+    "reason": "Arrêt du ventilateur non confirmé sur ce matériel."
+  },
+  "points": [
+    {"name": "P1_MIN", "temp_c": 30, "percent": 32.2580645161},
+    {"name": "P1_END", "temp_c": 39, "percent": 32.2580645161},
+    {"name": "P2_50_START", "temp_c": 40, "percent": 50},
+    {"name": "P2_50_END", "temp_c": 69, "percent": 50},
+    {"name": "P3_70_START", "temp_c": 70, "percent": 70},
+    {"name": "P3_70_END", "temp_c": 85, "percent": 70},
+    {"name": "P4_MAX", "temp_c": 86, "percent": 100}
+  ],
+  "interpolation": "step",
+  "rpm_mapping": "percent_of_max_then_clamp_to_hardware_min"
+}

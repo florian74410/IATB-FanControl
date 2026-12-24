@@ -27,17 +27,17 @@ CORE = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = CORE
 SPEC.loader.exec_module(CORE)
 
-BG = "#07111d"
-PANEL = "#0c1b2b"
-PANEL2 = "#10253a"
-LINE = "#1c3b55"
-TEXT = "#e3f2ff"
-MUTED = "#7f9bb2"
-CYAN = "#42d9ff"
-BLUE = "#3798ff"
-GREEN = "#39e58c"
-ORANGE = "#ffad42"
-RED = "#ff4f68"
+BG = "#030a12"
+PANEL = "#061522"
+PANEL2 = "#0a2033"
+LINE = "#15506b"
+TEXT = "#e7f7ff"
+MUTED = "#9bb9cb"
+CYAN = "#20d9ff"
+BLUE = "#087cff"
+GREEN = "#43ff79"
+ORANGE = "#ffb43b"
+RED = "#ff344d"
 FONT = ("DejaVu Sans", 10)
 MONO = ("DejaVu Sans Mono", 10)
 
@@ -141,10 +141,11 @@ class FanControlGUI(tk.Tk):
         self.title("IATB-FanControl 0.5.0  |  THERMAL MONITOR")
         self.configure(bg=BG)
         sw,sh=self.winfo_screenwidth(),self.winfo_screenheight()
-        # Launch compact (20% screen area), but preserve a usable minimum for the gauges.
-        width=max(760,int(sw*.20)); height=max(540,int(sh*.42))
+        # Dashboard composition follows the approved wide instrument-panel reference.
+        width=max(1000,int(sw*.96)); height=max(680,int(sh*.90))
+        width=min(width,sw); height=min(height,sh)
         self.geometry(f"{width}x{height}+{max(0,(sw-width)//2)}+{max(0,(sh-height)//2)}")
-        self.minsize(720,500)
+        self.minsize(1000,680)
         self.protocol("WM_DELETE_WINDOW",self.destroy)
         self.engine=CORE.load_rule_engine()
         self.data={}
@@ -158,21 +159,24 @@ class FanControlGUI(tk.Tk):
         style.configure("TButton",background=PANEL2,foreground=TEXT,padding=(10,7),font=FONT)
         style.map("TButton",background=[("active","#16405d")])
         style.configure("TCombobox",fieldbackground=PANEL2,background=PANEL2,foreground=TEXT)
-        header=tk.Frame(self,bg="#091827",height=56); header.pack(fill="x")
-        tk.Label(header,text="IATB",bg="#091827",fg=CYAN,font=("DejaVu Sans",17,"bold")).pack(side="left",padx=(18,4),pady=12)
-        tk.Label(header,text="FANCONTROL  /  TELEMETRY",bg="#091827",fg=MUTED,font=("DejaVu Sans",10,"bold")).pack(side="left",pady=12)
-        self.status_label=tk.Label(header,text="● SIMULATION / LECTURE SEULE",bg="#091827",fg=GREEN,font=FONT); self.status_label.pack(side="right",padx=18)
+        header=tk.Frame(self,bg="#050e19",height=76,highlightbackground=CYAN,highlightthickness=1); header.pack(fill="x")
+        tk.Label(header,text="◢",bg="#050e19",fg=RED,font=("DejaVu Sans",20,"bold")).pack(side="left",padx=(14,4),pady=12)
+        tk.Label(header,text="IATB",bg="#050e19",fg=TEXT,font=("DejaVu Sans",24,"italic","bold")).pack(side="left",padx=(6,8),pady=8)
+        tk.Label(header,text="FANCONTROL\nMONITORING THERMIQUE  /  MacBookPro8,1",justify="left",bg="#050e19",fg=MUTED,font=("DejaVu Sans",10,"bold")).pack(side="left",padx=10,pady=8)
+        self.status_label=tk.Label(header,text="●  SIMULATION / LECTURE SEULE",bg="#062014",fg=GREEN,font=("DejaVu Sans",10,"bold"),padx=14,pady=8,highlightbackground=GREEN,highlightthickness=1); self.status_label.pack(side="right",padx=18,pady=12)
         nav=tk.Frame(self,bg=BG); nav.pack(fill="x",padx=12,pady=(8,4))
         for label,page in [("LIVE","LIVE"),("HISTORIQUE DB","DB"),("RÈGLES","RULES"),("RÉGLAGES","SETTINGS")]:
             ttk.Button(nav,text=label,command=lambda p=page:self.show_page(p)).pack(side="left",padx=(0,6))
         self.content=tk.Frame(self,bg=BG); self.content.pack(fill="both",expand=True,padx=12,pady=4)
         self.live=tk.Frame(self.content,bg=BG); self.live.pack(fill="both",expand=True)
-        self.live.grid_columnconfigure((0,1,2),weight=1,uniform="gauges")
-        self.live.grid_rowconfigure(0,weight=4); self.live.grid_rowconfigure(1,weight=1)
+        self.live.grid_columnconfigure(0,weight=2,uniform="gauges")
+        self.live.grid_columnconfigure(1,weight=1,uniform="gauges")
+        self.live.grid_columnconfigure(2,weight=2,uniform="gauges")
+        self.live.grid_rowconfigure(0,weight=5); self.live.grid_rowconfigure(1,weight=1)
         self.rpm=Gauge(self.live,"rpm"); self.rpm.grid(row=0,column=0,sticky="nsew",padx=5,pady=5)
         self.temp=Gauge(self.live,"temp"); self.temp.grid(row=0,column=1,sticky="nsew",padx=5,pady=5)
         self.load=LoadBar(self.live); self.load.grid(row=0,column=2,sticky="nsew",padx=5,pady=5)
-        self.metrics=tk.Frame(self.live,bg=PANEL); self.metrics.grid(row=1,column=0,columnspan=3,sticky="nsew",padx=5,pady=5)
+        self.metrics=tk.Frame(self.live,bg="#040e19",highlightbackground=CYAN,highlightthickness=1); self.metrics.grid(row=1,column=0,columnspan=3,sticky="nsew",padx=5,pady=5)
         self.metric_labels={}
         for i,(key,label) in enumerate([("action","RÈGLE ACTIVE"),("segment","SEGMENT"),("mbpfan","MBPFAN"),("history","HISTORIQUE")]):
             box=tk.Frame(self.metrics,bg=PANEL); box.grid(row=0,column=i,sticky="nsew",padx=8,pady=8)
@@ -180,7 +184,7 @@ class FanControlGUI(tk.Tk):
             tk.Label(box,text=label,bg=PANEL,fg=MUTED,font=("DejaVu Sans",8,"bold")).pack(anchor="w")
             v=tk.Label(box,text="—",bg=PANEL,fg=CYAN,font=("DejaVu Sans",10,"bold"),wraplength=180); v.pack(anchor="w")
             self.metric_labels[key]=v
-        self.bottom=tk.Frame(self,bg="#091827"); self.bottom.pack(fill="x",side="bottom",padx=0,pady=0)
+        self.bottom=tk.Frame(self,bg="#050e19",highlightbackground=CYAN,highlightthickness=1); self.bottom.pack(fill="x",side="bottom",padx=8,pady=4)
         tk.Label(self.bottom,text="PROFIL COURBE",bg="#091827",fg=MUTED,font=("DejaVu Sans",8,"bold")).pack(side="left",padx=(14,6),pady=10)
         self.profile=ttk.Combobox(self.bottom,state="readonly",values=("LINEAR — 4 références","STEP — paliers"),width=23)
         self.profile.pack(side="left",padx=4,pady=6)
@@ -188,7 +192,7 @@ class FanControlGUI(tk.Tk):
         ttk.Button(self.bottom,text="APPLIQUER",command=self.apply_profile).pack(side="left",padx=5)
         ttk.Button(self.bottom,text="Charger JSON…",command=self.load_custom_curve).pack(side="left",padx=5)
         ttk.Button(self.bottom,text="Règles JSON…",command=self.load_custom_rules).pack(side="left",padx=5)
-        self.footer=tk.Label(self,bg=BG,fg=MUTED,text="AUCUNE ÉCRITURE MATÉRIELLE  •  mbpfan reste actif  •  rafraîchissement ~1 s",font=("DejaVu Sans",8))
+        self.footer=tk.Label(self,bg="#030a12",fg=MUTED,text="ⓘ  Aucune écriture sur le matériel. mbpfan reste actif  •  Rafraîchissement ~1 s",font=("DejaVu Sans",9),anchor="w",padx=14)
         self.footer.pack(fill="x",side="bottom",pady=(0,4))
 
     def show_page(self,page):

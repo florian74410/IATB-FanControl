@@ -1,6 +1,6 @@
 # IATB-FanControl
 
-Petit outil Python 3 (bibliothèque standard uniquement) pour surveiller les températures et simuler une courbe de ventilation sur Linux, notamment MacBookPro8,1. Version actuelle : 0.4.0.
+Petit outil Python 3 (bibliothèque standard uniquement) pour surveiller les températures et simuler une courbe de ventilation sur Linux, notamment MacBookPro8,1. Version actuelle : 0.4.1.
 
 ## Sécurité — version initiale
 
@@ -53,7 +53,7 @@ Les états thermiques restent en mémoire pendant la session du tableau de bord.
 - `~/Documents/Rapport/IA-FanControl/iatb-fan-AAAA-MM-JJ.db` : base SQLite quotidienne.
 - `~/Documents/Rapport/IA-FanControl/iatb-fan-AAAA-MM-JJ.db.gz` : archive compressée des journées terminées.
 
-Les pourcentages sont appliqués au maximum nominal puis limités à la plage matérielle constatée. La courbe est interpolée linéairement entre 30, 50, 70 et 86 °C. Sous 30 °C, la cible simulée reste au minimum matériel.
+Les pourcentages sont appliqués au maximum nominal puis limités à la plage matérielle constatée. Références de la courbe : 30 °C = 35 %, 50 °C = 50 %, 70 °C = 70 %, 86 °C = 100 %. La courbe est interpolée linéairement entre ces points. Sous 30 °C, la cible simulée reste au minimum matériel.
 
 Les bases quotidiennes contiennent l'horodatage, température CPU, charge CPU, RPM mesurés, limites matérielles, valeurs sysfs lues, état de `mbpfan`, pourcentage et RPM simulés, segment de courbe et erreurs de configuration. Au premier relevé d'un nouveau jour, les anciennes bases `.db` sont compressées en `.db.gz`; le fichier original n'est supprimé qu'après une compression réussie. Si une archive portant le même nom existe déjà, elle n'est pas écrasée et la base source est conservée. Aucun service supplémentaire n'est installé : la collecte tourne seulement quand `dashboard` est ouvert, plus les relevés ponctuels de `status`.
 

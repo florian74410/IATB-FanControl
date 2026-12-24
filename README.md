@@ -70,3 +70,45 @@ Les pourcentages sont appliqués au maximum nominal puis limités à la plage ma
 Les bases quotidiennes contiennent l'horodatage, température CPU, charge CPU, RPM mesurés, limites matérielles, valeurs sysfs lues, état de `mbpfan`, pourcentage et RPM simulés, segment de courbe et erreurs de configuration. Au premier relevé d'un nouveau jour, les anciennes bases `.db` sont compressées en `.db.gz`; le fichier original n'est supprimé qu'après une compression réussie. Si une archive portant le même nom existe déjà, elle n'est pas écrasée et la base source est conservée. Aucun service supplémentaire n'est installé : la collecte tourne seulement quand `dashboard` est ouvert, plus les relevés ponctuels de `status`.
 
 La commande `factory` n'est pas encore présente dans cette version : elle sera ajoutée avec une procédure de restauration vérifiée, afin de ne pas écraser une configuration utilisateur sans confirmation.
+
+
+## Génération v2 — watchdog (prototype en lecture seule)
+
+La branche `feature/v2-watchdog-service-orchestration` ajoute une première étape de l'architecture de services sans modifier l'interface graphique actuelle.
+
+**Limites de sécurité volontaires :**
+- Le watchdog observe `mbpfan.service` et `iatb-fan-controller.service`, puis publie un état JSON.
+- Il ne désactive ni ne démarre aucun contrôleur, n'écrit pas dans le SMC et garde le transfert matériel verrouillé.
+- Si les deux services sont actifs, il signale un conflit potentiel au lieu d'essayer de corriger la situation.
+- Le vrai contrôleur matériel IATB et la reprise automatique ne sont pas encore validés ; cette branche ne doit donc pas être considérée comme un pilotage matériel.
+
+### Test sans installation système
+
+Depuis la racine du dépôt :
+
+```bash
+python3 -m unittest discover -s tests -v
+python3 src/iatb_fan_watchdog.py --once --status-file /tmp/iatb-fan-watchdog-status.json
+cat /tmp/iatb-fan-watchdog-status.json
+```
+
+Le relevé ponctuel inspecte les états systemd disponibles et écrit uniquement le fichier de statut indiqué.
+
+### Installation facultative du service de surveillance
+
+```bash
+sudo bash install-watchdog-service.sh
+systemctl status iatb-fan-watchdog.service --no-pager
+sudo cat /run/iatb-fan/watchdog-status.json
+```
+
+Désinstaller le prototype :
+
+```bash
+sudo systemctl disable --now iatb-fan-watchdog.service
+sudo rm -f /etc/systemd/system/iatb-fan-watchdog.service
+sudo rm -f /usr/local/lib/iatb-fan/iatb_fan_watchdog.py
+sudo systemctl daemon-reload
+```
+
+L'installation de ce watchdog ne remplace pas l'application GUI : `iatb-fan-gui` reste la commande habituelle.

@@ -64,11 +64,11 @@ def collect_status(runner: Callable = subprocess.run) -> dict:
         )
         watchdog["controller"] = "conflict"
     elif mbpfan != "active":
-        status["message"] = (
+        watchdog["message"] = (
             "ATTENTION : mbpfan n'est pas confirmé actif. "
             "Ce prototype n'effectue aucune bascule automatique."
         )
-    return status
+    return watchdog
 
 
 def publish_status(status: dict, state_file: Path = STATE_FILE) -> None:

@@ -2,7 +2,6 @@
 Description=IATB-FanControl watchdog (read-only prototype)
 Documentation=https://github.com/florian74410/IATB-FanControl
 After=local-fs.target
-Wants=mbpfan.service
 
 [Service]
 Type=simple

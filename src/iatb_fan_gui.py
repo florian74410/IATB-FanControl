@@ -43,7 +43,7 @@ MONO = ("DejaVu Sans Mono", 10)
 
 class Gauge(tk.Canvas):
     def __init__(self, master, kind, **kwargs):
-        super().__init__(master, bg=PANEL, highlightthickness=0, **kwargs)
+        super().__init__(master, bg=PANEL, highlightthickness=1, highlightbackground=LINE, **kwargs)
         self.kind = kind
         self.value = 0
         self.actual = None
@@ -116,7 +116,7 @@ class Gauge(tk.Canvas):
 
 class LoadBar(tk.Canvas):
     def __init__(self, master, **kwargs):
-        super().__init__(master, bg=PANEL, highlightthickness=0, height=100, **kwargs)
+        super().__init__(master, bg=PANEL, highlightthickness=1, highlightbackground=LINE, height=100, **kwargs)
         self.value=0
         self.bind("<Configure>",lambda _e:self.draw())
     def set_value(self,value):
@@ -169,8 +169,8 @@ class FanControlGUI(tk.Tk):
     def _build(self):
         style=ttk.Style(self); style.theme_use("clam")
         style.configure("TFrame",background=BG); style.configure("TLabel",background=BG,foreground=TEXT,font=FONT)
-        style.configure("TButton",background=PANEL2,foreground=TEXT,padding=(10,7),font=FONT)
-        style.map("TButton",background=[("active","#16405d")])
+        style.configure("TButton",background="#0a2033",foreground=TEXT,padding=(12,9),font=("DejaVu Sans",10,"bold"),borderwidth=1,relief="raised")
+        style.map("TButton",background=[("active","#0c4665")],foreground=[("active","#ffffff")])
         style.configure("TCombobox",fieldbackground=PANEL2,background=PANEL2,foreground=TEXT)
         header=tk.Frame(self,bg="#050e19",height=76,highlightbackground=CYAN,highlightthickness=1); header.pack(fill="x")
         tk.Label(header,text="◢",bg="#050e19",fg=RED,font=("DejaVu Sans",20,"bold")).pack(side="left",padx=(14,4),pady=12)

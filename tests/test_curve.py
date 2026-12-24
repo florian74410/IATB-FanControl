@@ -17,6 +17,16 @@ class CurveTests(unittest.TestCase):
         self.assertEqual(percent, 50)
         self.assertEqual(rpm, 3100)
 
+    def test_30_degrees_uses_35_percent_reference(self):
+        percent, rpm, _ = target_rpm(30, CURVE, 2000, 6200)
+        self.assertEqual(percent, 35)
+        self.assertEqual(rpm, 2170)
+
+    def test_interpolation_between_30_and_50(self):
+        percent, rpm, _ = target_rpm(40, CURVE, 2000, 6200)
+        self.assertEqual(percent, 42.5)
+        self.assertEqual(rpm, 2635)
+
     def test_below_curve_clamps_to_minimum(self):
         _, rpm, _ = target_rpm(20, CURVE, 2000, 6200)
         self.assertEqual(rpm, 2000)

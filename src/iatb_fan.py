@@ -17,7 +17,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-VERSION = "0.4.1"
+VERSION = "0.5.0"
 BASE = Path.home() / ".config" / "iatb-fan"
 CURVE_PATH = BASE / "curve.json"
 RULES_PATH = BASE / "rules.json"
@@ -135,10 +135,23 @@ def target_rpm(temp_c: float, curve: dict[str, Any],
                fan_min: int, fan_max: int) -> tuple[float, int, str]:
     validate_curve(curve)
     points = curve["points"]
+    interpolation = str(curve.get("interpolation", "linear")).lower()
+    if interpolation not in {"linear", "step"}:
+        raise ValueError("interpolation doit être 'linear' ou 'step'.")
     if temp_c < points[0]["temp_c"]:
         # En dessous du premier point, la simulation applique le minimum matériel exact.
         return float(points[0]["percent"]), fan_min, points[0].get("name", "P1_MIN")
-    if temp_c == points[0]["temp_c"]:
+    if interpolation == "step":
+        # STEP : conserver la consigne du dernier point atteint, puis sauter au point suivant.
+        selected = points[0]
+        for point in points:
+            if temp_c >= float(point["temp_c"]):
+                selected = point
+            else:
+                break
+        percent = float(selected["percent"])
+        segment = selected.get("name", "STEP")
+    elif temp_c == points[0]["temp_c"]:
         percent = float(points[0]["percent"])
         segment = points[0].get("name", "P1_MIN")
     elif temp_c >= points[-1]["temp_c"]:

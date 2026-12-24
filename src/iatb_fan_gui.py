@@ -19,8 +19,8 @@ CONFIG = HOME / ".config" / "iatb-fan"
 CURVE = CONFIG / "curve.json"
 RULES = CONFIG / "rules.json"
 REPORTS = HOME / "Documents" / "Rapport" / "IA-FanControl"
-BIN = HOME / ".local" / "bin" / "iatb-fan"
-SPEC = importlib.util.spec_from_file_location("iatb_fan_core", BIN)
+CORE_PATH = HOME / ".local" / "lib" / "iatb-fan" / "iatb_fan.py"
+SPEC = importlib.util.spec_from_file_location("iatb_fan_core", CORE_PATH)
 if SPEC is None or SPEC.loader is None:
     raise RuntimeError("Moteur iatb-fan introuvable. Lancez bash install.sh.")
 CORE = importlib.util.module_from_spec(SPEC)

@@ -363,7 +363,12 @@ class FanControlGUI(tk.Tk):
     def admin_script(self):
         local = Path(__file__).resolve().parent.parent / "scripts" / "iatb-fan-admin.sh"
         installed = Path("/usr/local/lib/iatb-fan/iatb-fan-admin.sh")
-        return installed if installed.exists() else local
+        known_checkout = Path.home() / "Projets" / "IATB-FanControl-source" / "scripts" / "iatb-fan-admin.sh"
+        if installed.exists():
+            return installed
+        if local.exists():
+            return local
+        return known_checkout
 
     def run_admin_action(self, action):
         helper = self.admin_script()
@@ -392,7 +397,7 @@ class FanControlGUI(tk.Tk):
     def switch_controller(self):
         watchdog = CORE.watchdog_status()
         current = watchdog.get("controller", "unknown")
-        target = "mbpfan" if current == "iatb" else "iatb"
+        target = "mbpfan" if current in ("iatb", "conflict") else "iatb"
         label = "mbpfan" if target == "mbpfan" else "IATB"
         if not messagebox.askyesno("Changer le contrôleur", f"Transférer le contrôle des ventilateurs vers {label} ?"):
             return
@@ -432,7 +437,8 @@ class FanControlGUI(tk.Tk):
             tk.Label(frame,text="RÈGLES ACTIVES — PRIORITÉ",bg=PANEL,fg=CYAN,font=("DejaVu Sans",12,"bold")).pack(anchor="w",padx=18,pady=12)
             text=tk.Text(frame,bg="#06101b",fg=TEXT,insertbackground=TEXT,relief="flat",font=MONO,wrap="word")
             text.pack(fill="both",expand=True,padx=18,pady=8)
-            text.insert("1.0",json.dumps(CORE.load_json(RULES),ensure_ascii=False,indent=2)+"\n\nTHERMAL_MAX > THERMAL_GUARD > POWERFUL > LOW_IDLE > CURVE")
+            rules_view=CORE.load_json(RULES).copy(); rules_view.pop("mode", None)
+            text.insert("1.0",json.dumps(rules_view,ensure_ascii=False,indent=2)+"\n\nTHERMAL_MAX > THERMAL_GUARD > POWERFUL > LOW_IDLE > CURVE")
             text.configure(state="disabled")
         elif page=="SETTINGS":
             tk.Label(frame,text="RÉGLAGES & CONFIGURATION",bg=PANEL,fg=CYAN,font=("DejaVu Sans",12,"bold")).pack(anchor="w",padx=18,pady=12)
@@ -457,7 +463,7 @@ class FanControlGUI(tk.Tk):
             if CURVE.exists(): shutil.copy2(CURVE,backup)
             shutil.copy2(source,CURVE)
             self.engine=CORE.load_rule_engine()
-            messagebox.showinfo("Profil appliqué",f"{curve.get('name')}\nSauvegarde précédente : {backup.name if backup.exists() else 'aucune'}\nSimulation uniquement.")
+            messagebox.showinfo("Profil appliqué",f"{curve.get('name')}\nSauvegarde précédente : {backup.name if backup.exists() else 'aucune'}")
             self.refresh()
         except Exception as exc: messagebox.showerror("Erreur de profil",str(exc))
 
@@ -477,8 +483,8 @@ class FanControlGUI(tk.Tk):
         if not path:return
         try:
             rules=CORE.load_json(Path(path))
-            if rules.get("mode")!="simulation" or rules.get("zero_rpm",{}).get("enabled",False):
-                raise ValueError("Les règles doivent rester en simulation et ZERO RPM doit être désactivé.")
+            if rules.get("zero_rpm",{}).get("enabled",False):
+                raise ValueError("ZERO RPM doit être désactivé.")
             backup=RULES.with_name("rules.json.backup-"+datetime.now().strftime("%Y%m%d-%H%M%S"))
             shutil.copy2(RULES,backup); shutil.copy2(path,RULES)
             self.engine=CORE.load_rule_engine(); self.refresh()

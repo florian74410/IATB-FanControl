@@ -42,12 +42,14 @@ FONT = ("DejaVu Sans", 10)
 MONO = ("DejaVu Sans Mono", 10)
 
 class Gauge(tk.Canvas):
+    """Canvas instrument: luminous segmented RPM arc or vertical thermal column."""
     def __init__(self, master, kind, **kwargs):
-        super().__init__(master, bg=PANEL, highlightthickness=1, highlightbackground=LINE, **kwargs)
+        super().__init__(master, bg=PANEL, highlightthickness=1,
+                         highlightbackground=LINE, **kwargs)
         self.kind = kind
         self.value = 0
         self.actual = None
-        self.configure(width=320, height=245)
+        self.configure(width=420 if kind == "rpm" else 230, height=360)
         self.bind("<Configure>", lambda _e: self.draw())
 
     def set_value(self, value, actual=None):
@@ -55,98 +57,158 @@ class Gauge(tk.Canvas):
         self.actual = actual
         self.draw()
 
+    def _label(self, x, y, text, color=TEXT, size=10, anchor="center", bold=False):
+        self.create_text(x, y, text=text, fill=color, anchor=anchor,
+                         font=("DejaVu Sans", size, "bold" if bold else "normal"))
+
     def draw(self):
         self.delete("all")
-        w, h = max(120, self.winfo_width()), max(140, self.winfo_height())
-        cx, cy = w / 2, h * .56
-        r = min(w * .38, h * .38)
+        w, h = max(180, self.winfo_width()), max(200, self.winfo_height())
+        self.create_rectangle(1, 1, w-2, h-2, outline="#0c2b40", width=1)
         if self.kind == "rpm":
-            self.create_text(18, 15, anchor="nw", text="TACHYMÈTRE / RPM", fill=CYAN, font=("DejaVu Sans", 10, "bold"))
-            start, extent = 135, 270
-            for i in range(71):
-                val = i * 100
-                angle = math.radians(start - (val / 7000) * extent)
-                major = val % 1000 == 0 or val in (2000, 6200, 7000)
-                inner = r * (.77 if major else .84)
-                outer = r * .98
-                x1, y1 = cx + inner * math.cos(angle), cy - inner * math.sin(angle)
-                x2, y2 = cx + outer * math.cos(angle), cy - outer * math.sin(angle)
-                color = RED if val >= 6200 else GREEN if val >= 2000 else BLUE
-                self.create_line(x1, y1, x2, y2, fill=color if major else LINE, width=2 if major else 1)
-                if major:
-                    tx, ty = cx + r * .64 * math.cos(angle), cy - r * .64 * math.sin(angle)
-                    self.create_text(tx, ty, text=str(val), fill=TEXT if val in (2000,6200,7000) else MUTED, font=("DejaVu Sans", max(7, int(min(w,h)/42))))
-            val = max(0, min(7000, float(self.value)))
-            # Segmented luminous arc follows the simulated RPM value (no classic needle).
-            for led in range(101):
-                led_value = led * 70
-                angle = math.radians(180 - (led_value / 7000) * 180)
-                rr = r * .89
-                lx, ly = cx + rr * math.cos(angle), cy - rr * math.sin(angle)
-                active = led_value <= val
-                color = RED if led_value >= 6200 else ORANGE if led_value >= 5000 else GREEN if led_value >= 2000 else BLUE
-                radius = max(1.3, min(w,h) / 170) if active else max(0.7, min(w,h) / 260)
-                self.create_oval(lx-radius,ly-radius,lx+radius,ly+radius,fill=color if active else "#16384d",outline="")
-            self.create_text(cx, cy + r*.19, text=f"{int(val):,}".replace(",", " "), fill=TEXT, font=("DejaVu Sans", max(18, int(min(w,h)/10)), "bold"))
-            self.create_text(cx, cy + r*.42, text="RPM", fill=CYAN, font=("DejaVu Sans", max(12, int(min(w,h)/19)), "bold"))
-            self.create_text(cx, cy + r*.58, text="RPM SIMULÉS", fill=MUTED, font=FONT)
-            self.create_text(18, h-18, anchor="sw", text=f"RPM mesurés (lecture) : {self.actual if self.actual is not None else 'N/D'} RPM", fill=MUTED, font=FONT)
+            self._label(18, 19, "◉  RÉGIME VENTILATEUR", CYAN, 11, "w", True)
+            cx, cy = w * .50, h * .57
+            r = min(w * .40, h * .43)
+            # Deep circular instrument bezel and subtle concentric rings.
+            self.create_oval(cx-r*1.08, cy-r*1.08, cx+r*1.08, cy+r*1.08,
+                             outline="#102f46", width=3)
+            self.create_oval(cx-r*.73, cy-r*.73, cx+r*.73, cy+r*.73,
+                             outline="#10263a", width=2)
+            start_angle, sweep = 210, 240
+            val = max(0, min(7000, float(self.value or 0)))
+            active_end = val / 7000 * 100
+            for i in range(100):
+                frac = i / 99
+                angle = math.radians(start_angle - frac*sweep)
+                rr1, rr2 = r*.86, r*.98
+                x1,y1 = cx+rr1*math.cos(angle), cy-rr1*math.sin(angle)
+                x2,y2 = cx+rr2*math.cos(angle), cy-rr2*math.sin(angle)
+                color = RED if frac >= 6200/7000 else ORANGE if frac >= .72 else GREEN if frac >= 2000/7000 else BLUE
+                lit = i <= active_end
+                self.create_line(x1,y1,x2,y2,fill=color if lit else "#16384d",
+                                 width=max(2, int(min(w,h)/145)) if lit else 1)
+            # Small precision ticks, with only five carefully placed labels to avoid collisions.
+            for rpm in range(0,7001,100):
+                angle=math.radians(start_angle-(rpm/7000)*sweep)
+                major = rpm in (0,2000,4000,6200,7000) or rpm % 1000 == 0
+                ri,ro = r*(.76 if major else .81),r*(.85 if major else .84)
+                self.create_line(cx+ri*math.cos(angle),cy-ri*math.sin(angle),
+                                 cx+ro*math.cos(angle),cy-ro*math.sin(angle),
+                                 fill=TEXT if major else "#20465c",width=2 if major else 1)
+            label_specs = [
+                (0, .90, "0", "center"),
+                (2000, .91, "2 000\n(MINI)", "center"),
+                (4000, .90, "4 000", "center"),
+                (6200, .90, "6 200\n(MAX)", "center"),
+                (7000, .91, "7 000", "center"),
+            ]
+            for rpm, radius, label, anchor in label_specs:
+                a=math.radians(start_angle-(rpm/7000)*sweep)
+                lx,ly=cx+r*radius*math.cos(a),cy-r*radius*math.sin(a)
+                if rpm == 0: lx,ly=cx-r*.91,cy+r*.68
+                elif rpm == 2000: lx,ly=cx-r*.72,cy-r*.62
+                elif rpm == 4000: lx,ly=cx,cy-r*.98
+                elif rpm == 6200: lx,ly=cx+r*.75,cy-r*.54
+                elif rpm == 7000: lx,ly=cx+r*.75,cy+r*.72
+                self._label(lx,ly,label,TEXT if rpm in (0,2000,6200,7000) else MUTED,
+                            max(8,int(min(w,h)/35)),anchor, rpm in (2000,6200))
+            # Current value is the centre of the instrument, not a needle.
+            self._label(cx,cy-8,f"{int(val):,}".replace(",", " "),TEXT,
+                        max(22,int(min(w,h)/9)), "center", True)
+            self._label(cx,cy+min(52,h*.12),"RPM",CYAN,max(15,int(min(w,h)/18)),"center",True)
+            self._label(cx,cy+min(82,h*.19),"RPM SIMULÉS",MUTED,9,"center",True)
+            band_y=h-29
+            self.create_rectangle(18,band_y-13,w-18,band_y+11,fill="#071321",outline="#17415a",width=1)
+            self._label(30,band_y,f"∿  RPM mesurés (lecture) : {self.actual if self.actual is not None else 'N/D'} RPM",
+                        TEXT,9,"w")
         else:
-            self.create_text(18, 15, anchor="nw", text="TEMPÉRATURE CPU", fill=CYAN, font=("DejaVu Sans", 10, "bold"))
-            top, bottom = 48, h - 28
-            x = w * .28
-            y = lambda t: bottom - (max(0, min(120, t)) / 120) * (bottom-top)
-            self.create_rectangle(x-12, top, x+12, bottom, fill="#07101a", outline=LINE, width=2)
-            zones = [(0,40,BLUE),(40,60,GREEN),(60,85,ORANGE),(85,120,RED)]
-            for a,b,color in zones:
-                self.create_rectangle(x-9,y(b),x+9,y(a),fill=color,outline="")
-            self.create_rectangle(x-14,y(100),x+14,y(100),outline=TEXT,width=2)
-            self.create_text(x+25,y(100),anchor="w",text="⚠ 100°",fill=RED,font=("DejaVu Sans",9,"bold"))
+            self._label(16, 19, "♨  TEMPÉRATURE CPU", CYAN, 11, "w", True)
+            top,bottom=52,h-32
+            bar_x=w*.38
+            yy=lambda t: bottom-(max(0,min(120,t))/120)*(bottom-top)
+            # Glowing column and colored thermal zones.
+            self.create_rectangle(bar_x-15,top-5,bar_x+15,bottom+5,fill="#04101a",outline="#14506a",width=2)
+            for a,b,color in [(0,40,BLUE),(40,60,GREEN),(60,85,ORANGE),(85,120,RED)]:
+                self.create_rectangle(bar_x-10,yy(b),bar_x+10,yy(a),fill=color,outline="")
             for t in range(0,121,10):
-                yy=y(t); major=t%20==0 or t in (40,60,85,100,120)
-                self.create_line(x+14,yy,x+(27 if major else 20),yy,fill=TEXT if major else LINE,width=2 if major else 1)
+                y=yy(t); major=t in (0,40,60,85,100,120) or t%20==0
+                self.create_line(bar_x+17,y,bar_x+(31 if major else 23),y,
+                                 fill=TEXT if major else "#23516a",width=2 if major else 1)
                 if major:
-                    self.create_text(x+33,yy,text=str(t),anchor="w",fill=MUTED,font=("DejaVu Sans",8))
-            temp=max(0,min(120,float(self.value)))
-            yy=y(temp)
-            self.create_line(x-22,yy,x+22,yy,fill=TEXT,width=3)
-            self.create_text(w*.70, h*.46, text=f"{temp:.1f}°", fill=RED if temp>=85 else ORANGE if temp>=60 else GREEN if temp>=40 else CYAN, font=("DejaVu Sans", max(18,int(min(w,h)/9)), "bold"))
-            self.create_text(w*.70, h*.62, text="CPU", fill=MUTED, font=FONT)
-            self.create_text(18,h-18,anchor="sw",text="Alerte visuelle dès 100 °C",fill=RED,font=("DejaVu Sans",8))
+                    self._label(bar_x+37,y,f"{t} °C",TEXT if t!=100 else RED,
+                                max(8,int(min(w,h)/35)),"w",t==100)
+            temp=max(0,min(120,float(self.value or 0)))
+            y=yy(temp)
+            self.create_line(bar_x-24,y,bar_x+24,y,fill="#f3fbff",width=3)
+            self.create_oval(bar_x-5,y-5,bar_x+5,y+5,fill=TEXT,outline=CYAN,width=1)
+            color=RED if temp>=85 else ORANGE if temp>=60 else GREEN if temp>=40 else CYAN
+            tx=w*.73
+            self._label(tx,h*.48,f"{temp:.1f}°",color,max(19,int(min(w,h)/9)),"center",True)
+            self._label(tx,h*.57,"Celsius",TEXT,10,"center")
+            self._label(tx,h*.68,"CPU",MUTED,9,"center")
+            if temp>=100:
+                self._label(w*.72,yy(100),"⚠",RED,18,"center",True)
+            self._label(14,h-15,"ALERTE VISUELLE DÈS 100 °C",RED,8,"w")
+
 
 class LoadBar(tk.Canvas):
+    """CPU load gauge with honest 0-100% utilization and a separate unknown boost zone."""
     def __init__(self, master, **kwargs):
-        super().__init__(master, bg=PANEL, highlightthickness=1, highlightbackground=LINE, height=100, **kwargs)
+        super().__init__(master, bg=PANEL, highlightthickness=1,
+                         highlightbackground=LINE, height=360, **kwargs)
         self.value=0
         self.bind("<Configure>",lambda _e:self.draw())
+
     def set_value(self,value):
-        # CPU utilization is physically bounded at 100%; the extension is reserved for frequency boost metadata.
-        self.value=max(0,min(100,float(value or 0))); self.draw()
+        self.value=max(0,min(100,float(value or 0)))
+        self.draw()
+
     def draw(self):
-        self.delete("all"); w=max(100,self.winfo_width()); h=max(70,self.winfo_height())
-        self.create_text(18,14,anchor="nw",text="CHARGE CPU",fill=CYAN,font=("DejaVu Sans",10,"bold"))
-        left,right=18,w-18; y=h*.53; height=max(14,h*.22); span=right-left
-        self.create_rectangle(left,y-height/2,right,y+height/2,fill="#07101a",outline=LINE)
+        self.delete("all")
+        w=max(240,self.winfo_width()); h=max(200,self.winfo_height())
+        self.create_rectangle(1,1,w-2,h-2,outline="#0c2b40",width=1)
+        self.create_text(18,19,anchor="nw",text="▦  CHARGE CPU",fill=CYAN,
+                         font=("DejaVu Sans",11,"bold"))
+        self.create_text(w-18,19,anchor="ne",text=f"{self.value:.0f} %",
+                         fill=TEXT,font=("DejaVu Sans",15,"bold"))
+        left,right=22,w-22
+        bar_y=h*.48
+        bar_h=max(30,min(54,h*.14))
+        # Main scale spans 0..100; final hatched region is explicitly not utilization.
         for a,b,color in [(0,50,BLUE),(50,80,GREEN),(80,100,RED)]:
-            x1=left+span*a/120; x2=left+span*b/120
-            self.create_rectangle(x1,y-height/2,x2,y+height/2,fill=color,outline="")
-        # Hatched visual extension is explicitly not CPU load: boost frequency data is not yet available.
-        x100=left+span*100/120
-        self.create_rectangle(x100,y-height/2,right,y+height/2,fill="#25101b",outline=RED,width=1)
-        for xx in range(int(x100-10),int(right+height),12):
-            self.create_line(xx,y+height/2,xx+height, y-height/2,fill="#8d293a",width=2)
-        self.create_rectangle(left,y-height/2,right,y+height/2,outline=LINE)
-        for pct in range(0,101,10):
-            x=left+span*pct/120
-            self.create_line(x,y+height/2+2,x,y+height/2+8,fill=TEXT if pct%20==0 else MUTED)
-            self.create_text(x,y+height/2+18,text=str(pct),fill=MUTED,font=("DejaVu Sans",8))
-        # Turbo is shown as a distinct extension from 100% to 120%.
-        x100=left+span*100/120
-        self.create_text(x100,y-height/2-9,text="MAX",anchor="s",fill=RED,font=("DejaVu Sans",8,"bold"))
-        self.create_text(right,y-height/2-9,text="BOOST FRÉQUENCE : N/D",anchor="se",fill=ORANGE,font=("DejaVu Sans",8,"bold"))
-        marker=left+span*self.value/120
-        self.create_line(marker,y-height/2-7,marker,y+height/2+8,fill=TEXT,width=2)
-        self.create_text(right,14,anchor="ne",text=f"{self.value:.1f} %",fill=TEXT,font=("DejaVu Sans",13,"bold"))
+            x1=left+(right-left)*a/120
+            x2=left+(right-left)*b/120
+            self.create_rectangle(x1,bar_y-bar_h/2,x2,bar_y+bar_h/2,fill=color,outline="")
+        x100=left+(right-left)*100/120
+        self.create_rectangle(x100,bar_y-bar_h/2,right,bar_y+bar_h/2,
+                              fill="#25101b",outline=RED,width=1)
+        for xx in range(int(x100-10),int(right+bar_h),12):
+            self.create_line(xx,bar_y+bar_h/2,xx+bar_h,bar_y-bar_h/2,
+                             fill="#8d293a",width=2)
+        self.create_rectangle(left,bar_y-bar_h/2,right,bar_y+bar_h/2,outline="#1c526b",width=1)
+        for pct in range(0,121,10):
+            x=left+(right-left)*pct/120
+            major=pct%20==0 or pct==100
+            self.create_line(x,bar_y+bar_h/2+3,x,bar_y+bar_h/2+(13 if major else 8),
+                             fill=TEXT if major else MUTED,width=1)
+            self.create_text(x,bar_y+bar_h/2+25,text=str(pct),fill=TEXT if major else MUTED,
+                             font=("DejaVu Sans",8))
+        # Marker follows the actual CPU load only; never moves into the boost hatch.
+        marker=left+(right-left)*self.value/120
+        self.create_line(marker,bar_y-bar_h/2-9,marker,bar_y+bar_h/2+10,
+                         fill="#f3fbff",width=2)
+        self.create_text(left,bar_y+bar_h/2+55,anchor="nw",text="Charge CPU actuelle",
+                         fill=TEXT,font=("DejaVu Sans",11))
+        self.create_text(right,bar_y+bar_h/2+55,anchor="ne",text="BOOST FRÉQUENCE : N/D",
+                         fill=RED,font=("DejaVu Sans",10,"bold"))
+        # Subtle technical grid and hatch gives the panel some depth without a background image.
+        grid_y=bar_y+bar_h/2+83
+        self.create_line(left,grid_y,right,grid_y,fill="#123349")
+        self.create_text(left,grid_y+15,anchor="nw",text="0–100 % : utilisation CPU réelle",
+                         fill=MUTED,font=("DejaVu Sans",9))
+        self.create_text(right,grid_y+15,anchor="ne",text="Zone hachurée : fréquence turbo non mesurée",
+                         fill=MUTED,font=("DejaVu Sans",9))
+
 
 class FanControlGUI(tk.Tk):
     def __init__(self):
@@ -168,45 +230,98 @@ class FanControlGUI(tk.Tk):
 
     def _build(self):
         style=ttk.Style(self); style.theme_use("clam")
-        style.configure("TFrame",background=BG); style.configure("TLabel",background=BG,foreground=TEXT,font=FONT)
-        style.configure("TButton",background="#0a2033",foreground=TEXT,padding=(12,9),font=("DejaVu Sans",10,"bold"),borderwidth=1,relief="raised")
-        style.map("TButton",background=[("active","#0c4665")],foreground=[("active","#ffffff")])
-        style.configure("TCombobox",fieldbackground=PANEL2,background=PANEL2,foreground=TEXT)
-        header=tk.Frame(self,bg="#050e19",height=76,highlightbackground=CYAN,highlightthickness=1); header.pack(fill="x")
-        tk.Label(header,text="◢",bg="#050e19",fg=RED,font=("DejaVu Sans",20,"bold")).pack(side="left",padx=(14,4),pady=12)
-        tk.Label(header,text="IATB",bg="#050e19",fg=TEXT,font=("DejaVu Sans",24,"italic","bold")).pack(side="left",padx=(6,8),pady=8)
-        tk.Label(header,text="FANCONTROL\nMONITORING THERMIQUE  /  MacBookPro8,1",justify="left",bg="#050e19",fg=MUTED,font=("DejaVu Sans",10,"bold")).pack(side="left",padx=10,pady=8)
-        self.status_label=tk.Label(header,text="●  SIMULATION / LECTURE SEULE",bg="#062014",fg=GREEN,font=("DejaVu Sans",10,"bold"),padx=14,pady=8,highlightbackground=GREEN,highlightthickness=1); self.status_label.pack(side="right",padx=18,pady=12)
-        nav=tk.Frame(self,bg=BG); nav.pack(fill="x",padx=12,pady=(8,4))
-        for label,page in [("LIVE","LIVE"),("HISTORIQUE DB","DB"),("RÈGLES","RULES"),("RÉGLAGES","SETTINGS")]:
-            ttk.Button(nav,text=label,command=lambda p=page:self.show_page(p)).pack(side="left",padx=(0,6))
-        self.content=tk.Frame(self,bg=BG); self.content.pack(fill="both",expand=True,padx=12,pady=4)
+        style.configure("TFrame",background=BG)
+        style.configure("TLabel",background=BG,foreground=TEXT,font=FONT)
+        style.configure("TButton",background="#0a2033",foreground=TEXT,
+                        padding=(11,8),font=("DejaVu Sans",9,"bold"),
+                        borderwidth=1,relief="raised")
+        style.map("TButton",background=[("active","#0c4665")],
+                  foreground=[("active","#ffffff")])
+        style.configure("TCombobox",fieldbackground=PANEL2,background=PANEL2,
+                        foreground=TEXT,arrowcolor=CYAN,padding=6)
+
+        # Header: brand, machine identity, read-only status.
+        header=tk.Frame(self,bg="#050d18",height=78,
+                        highlightbackground=CYAN,highlightthickness=1)
+        header.pack(fill="x",padx=8,pady=(8,3))
+        header.pack_propagate(False)
+        brand=tk.Frame(header,bg="#050d18"); brand.pack(side="left",fill="y",padx=14)
+        tk.Label(brand,text="◢",bg="#050d18",fg=RED,
+                 font=("DejaVu Sans",22,"bold")).pack(side="left",padx=(0,8))
+        tk.Label(brand,text="IATB",bg="#050d18",fg=TEXT,
+                 font=("DejaVu Sans",25,"italic","bold")).pack(side="left")
+        tk.Frame(header,bg=CYAN,width=2).pack(side="left",fill="y",pady=12,padx=12)
+        tk.Label(header,text="FANCONTROL\nMONITORING THERMIQUE  /  MacBookPro8,1",
+                 justify="left",bg="#050d18",fg=TEXT,
+                 font=("DejaVu Sans",10,"bold")).pack(side="left",padx=4)
+        self.status_label=tk.Label(header,text="●  SIMULATION / LECTURE SEULE",
+                 bg="#062014",fg=GREEN,font=("DejaVu Sans",10,"bold"),
+                 padx=12,pady=8,highlightbackground=GREEN,highlightthickness=1)
+        self.status_label.pack(side="right",padx=16)
+
+        nav=tk.Frame(self,bg=BG); nav.pack(fill="x",padx=12,pady=(3,5))
+        self.nav_buttons={}
+        for label,page in [("∿  LIVE","LIVE"),("▤  HISTORIQUE DB","DB"),
+                           ("⚙  RÈGLES","RULES"),("☷  RÉGLAGES","SETTINGS")]:
+            btn=ttk.Button(nav,text=label,command=lambda p=page:self.show_page(p))
+            btn.pack(side="left",padx=(0,7),ipadx=9)
+            self.nav_buttons[page]=btn
+
+        # Reserve bottom strips first so the main instrument panels get all remaining height.
+        self.bottom=tk.Frame(self,bg="#050d18",highlightbackground=CYAN,highlightthickness=1)
+        self.bottom.pack(fill="x",side="bottom",padx=8,pady=(3,7))
+        tk.Label(self.bottom,text="☷  SÉLECTION COURBE / RÈGLES",bg="#050d18",
+                 fg=CYAN,font=("DejaVu Sans",9,"bold")).pack(side="left",padx=(12,8),pady=12)
+        self.profile=ttk.Combobox(self.bottom,state="readonly",
+                 values=("LINEAR — 4 références","STEP — paliers"),width=22)
+        self.profile.pack(side="left",padx=5,pady=8)
+        try:
+            active=CORE.load_json(CURVE).get("interpolation","linear").lower()
+        except Exception:
+            active="linear"
+        self.profile.set("LINEAR — 4 références" if active=="linear" else "STEP — paliers")
+        ttk.Button(self.bottom,text="✓  APPLIQUER",command=self.apply_profile).pack(side="left",padx=5)
+        ttk.Button(self.bottom,text="▰  Charger JSON…",command=self.load_custom_curve).pack(side="left",padx=5)
+        ttk.Button(self.bottom,text="▤  Règles JSON…",command=self.load_custom_rules).pack(side="left",padx=5)
+
+        self.footer=tk.Label(self,bg="#030a12",fg=MUTED,
+             text="ⓘ  Aucune écriture sur le matériel. mbpfan reste actif  •  Rafraîchissement ~1 s",
+             font=("DejaVu Sans",9),anchor="w",padx=14)
+        self.footer.pack(fill="x",side="bottom",padx=8,pady=(0,3))
+
+        self.content=tk.Frame(self,bg=BG); self.content.pack(fill="both",expand=True,padx=8,pady=3)
         self.live=tk.Frame(self.content,bg=BG); self.live.pack(fill="both",expand=True)
-        self.live.grid_columnconfigure(0,weight=2,uniform="gauges")
-        self.live.grid_columnconfigure(1,weight=1,uniform="gauges")
-        self.live.grid_columnconfigure(2,weight=2,uniform="gauges")
-        self.live.grid_rowconfigure(0,weight=5); self.live.grid_rowconfigure(1,weight=1)
-        self.rpm=Gauge(self.live,"rpm"); self.rpm.grid(row=0,column=0,sticky="nsew",padx=5,pady=5)
-        self.temp=Gauge(self.live,"temp"); self.temp.grid(row=0,column=1,sticky="nsew",padx=5,pady=5)
-        self.load=LoadBar(self.live); self.load.grid(row=0,column=2,sticky="nsew",padx=5,pady=5)
-        self.metrics=tk.Frame(self.live,bg="#040e19",highlightbackground=CYAN,highlightthickness=1); self.metrics.grid(row=1,column=0,columnspan=3,sticky="nsew",padx=5,pady=5)
+        self.live.grid_columnconfigure(0,weight=2,uniform="instrument")
+        self.live.grid_columnconfigure(1,weight=1,uniform="instrument")
+        self.live.grid_columnconfigure(2,weight=2,uniform="instrument")
+        self.live.grid_rowconfigure(0,weight=5)
+        self.live.grid_rowconfigure(1,weight=1,minsize=88)
+
+        self.rpm=Gauge(self.live,"rpm"); self.rpm.grid(row=0,column=0,sticky="nsew",padx=4,pady=4)
+        self.temp=Gauge(self.live,"temp"); self.temp.grid(row=0,column=1,sticky="nsew",padx=4,pady=4)
+        self.load=LoadBar(self.live); self.load.grid(row=0,column=2,sticky="nsew",padx=4,pady=4)
+
+        self.metrics=tk.Frame(self.live,bg=BG)
+        self.metrics.grid(row=1,column=0,columnspan=3,sticky="nsew",padx=1,pady=(1,3))
         self.metric_labels={}
-        for i,(key,label) in enumerate([("action","RÈGLE ACTIVE"),("segment","SEGMENT"),("mbpfan","MBPFAN"),("history","HISTORIQUE")]):
-            box=tk.Frame(self.metrics,bg=PANEL); box.grid(row=0,column=i,sticky="nsew",padx=8,pady=8)
-            self.metrics.grid_columnconfigure(i,weight=1)
-            tk.Label(box,text=label,bg=PANEL,fg=MUTED,font=("DejaVu Sans",8,"bold")).pack(anchor="w")
-            v=tk.Label(box,text="—",bg=PANEL,fg=CYAN,font=("DejaVu Sans",10,"bold"),wraplength=180); v.pack(anchor="w")
+        cards=[
+            ("action","⬡  RÈGLE ACTIVE","En attente"),
+            ("segment","⌁  COURBE SÉLECTIONNÉE","Profil actif"),
+            ("mbpfan","✓  STATUT MBPFAN","Lecture seule"),
+            ("history","▤  HISTORIQUE","Base journalière"),
+        ]
+        for i,(key,title,subtitle) in enumerate(cards):
+            self.metrics.grid_columnconfigure(i,weight=1,uniform="metric")
+            box=tk.Frame(self.metrics,bg="#071725",highlightbackground=LINE,highlightthickness=1)
+            box.grid(row=0,column=i,sticky="nsew",padx=4,pady=3)
+            tk.Label(box,text=title,bg="#071725",fg=CYAN,
+                     font=("DejaVu Sans",9,"bold"),anchor="w").pack(fill="x",padx=10,pady=(9,2))
+            v=tk.Label(box,text=subtitle,bg="#071725",fg=GREEN if key=="mbpfan" else TEXT,
+                     font=("DejaVu Sans",10,"bold"),wraplength=220,anchor="w",justify="left")
+            v.pack(fill="x",padx=10,pady=(2,0))
             self.metric_labels[key]=v
-        self.bottom=tk.Frame(self,bg="#050e19",highlightbackground=CYAN,highlightthickness=1); self.bottom.pack(fill="x",side="bottom",padx=8,pady=4)
-        tk.Label(self.bottom,text="PROFIL COURBE",bg="#091827",fg=MUTED,font=("DejaVu Sans",8,"bold")).pack(side="left",padx=(14,6),pady=10)
-        self.profile=ttk.Combobox(self.bottom,state="readonly",values=("LINEAR — 4 références","STEP — paliers"),width=23)
-        self.profile.pack(side="left",padx=4,pady=6)
-        self.profile.set("LINEAR — 4 références" if CORE.load_json(CURVE).get("interpolation","linear")=="linear" else "STEP — paliers")
-        ttk.Button(self.bottom,text="APPLIQUER",command=self.apply_profile).pack(side="left",padx=5)
-        ttk.Button(self.bottom,text="Charger JSON…",command=self.load_custom_curve).pack(side="left",padx=5)
-        ttk.Button(self.bottom,text="Règles JSON…",command=self.load_custom_rules).pack(side="left",padx=5)
-        self.footer=tk.Label(self,bg="#030a12",fg=MUTED,text="ⓘ  Aucune écriture sur le matériel. mbpfan reste actif  •  Rafraîchissement ~1 s",font=("DejaVu Sans",9),anchor="w",padx=14)
-        self.footer.pack(fill="x",side="bottom",pady=(0,4))
+
+
 
     def show_page(self,page):
         self.current_page=page

@@ -38,7 +38,7 @@ class WatchdogTests(unittest.TestCase):
     def test_iatb_is_detected_when_controller_and_write_mode_are_active(self):
         with tempfile.TemporaryDirectory() as temp:
             env_file = Path(temp) / "controller.env"
-            env_file.write_text("IATB_FAN_HARDWARE_WRITES=enabled\\n", encoding="utf-8")
+            env_file.write_text("IATB_FAN_HARDWARE_WRITES=enabled\n", encoding="utf-8")
             with patch.object(watchdog, "ENV_FILE", env_file):
                 data = watchdog.collect_status(self.runner_for({
                     "mbpfan.service": "inactive",

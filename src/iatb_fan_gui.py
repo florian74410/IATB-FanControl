@@ -404,7 +404,7 @@ class FanControlGUI(tk.Tk):
         status_file = Path("/run/iatb-fan/watchdog-status.json")
         try:
             data = json.loads(status_file.read_text(encoding="utf-8"))
-            if isinstance(data, dict) and data.get("controller"):
+            if isinstance(data, dict) and data.get("controller") in ("iatb", "mbpfan", "conflict"):
                 return data
         except (OSError, ValueError, TypeError):
             pass
@@ -429,7 +429,7 @@ class FanControlGUI(tk.Tk):
             selected, message = "mbpfan", "mbpfan actif."
         else:
             selected, message = "unknown", "Aucun contrôleur confirmé actif."
-        return {"controller": selected, "message": message,
+        return {"controller": selected, "version": "live-systemd-check", "message": message,
                 "services": {"mbpfan.service": mbpfan,
                              "iatb-fan-controller.service": iatb}}
 
@@ -569,7 +569,7 @@ class FanControlGUI(tk.Tk):
             else:
                 detail="39°C MINI | 40°C:50% | 70°C:70% | 86°C:100%"
             fan_state=str(data.get("mbpfan","N/D"))
-            watchdog=data.get("watchdog",{})
+            watchdog=self.watchdog_status()
             watchdog_controller=str(watchdog.get("controller","unknown"))
             controller_status={}
             try:

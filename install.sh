@@ -7,6 +7,9 @@ CONFIG_DIR="${HOME}/.config/iatb-fan"
 
 mkdir -p "$BIN_DIR" "$CONFIG_DIR"
 install -m 0755 "$ROOT/src/iatb_fan.py" "$BIN_DIR/iatb-fan"
+CORE_LIB_DIR="${HOME}/.local/lib/iatb-fan"
+mkdir -p "$CORE_LIB_DIR"
+install -m 0644 "$ROOT/src/iatb_fan.py" "$CORE_LIB_DIR/iatb_fan.py"
 install -m 0755 "$ROOT/src/iatb_fan_gui.py" "$BIN_DIR/iatb-fan-gui"
 for name in curve.json rules.json; do
   if [[ ! -e "$CONFIG_DIR/$name" ]]; then

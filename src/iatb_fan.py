@@ -259,8 +259,6 @@ class RuleEngine:
 
 def load_rule_engine() -> RuleEngine:
     rules = load_json(RULES_PATH)
-    if rules.get("mode") != "simulation":
-        raise ValueError("Le moteur de règles doit rester en mode simulation.")
     if rules.get("zero_rpm", {}).get("enabled", False):
         raise ValueError("Le zéro RPM est interdit dans cette version.")
     return RuleEngine(rules)

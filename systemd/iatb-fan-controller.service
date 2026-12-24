@@ -1,0 +1,27 @@
+[Unit]
+Description=IATB-FanControl AppleSMC fan controller
+Documentation=https://github.com/florian74410/IATB-FanControl
+After=local-fs.target systemd-modules-load.service
+Wants=iatb-fan-watchdog.service
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+EnvironmentFile=-/etc/iatb-fan/controller.env
+Environment=IATB_FAN_HARDWARE_WRITES=disabled
+Environment=IATB_FAN_CONFIG_DIR=/etc/iatb-fan
+ExecStartPre=/usr/local/lib/iatb-fan/iatb-fan-handover.sh start
+ExecStart=/usr/bin/python3 /usr/local/lib/iatb-fan/iatb_fan_controller.py
+ExecStopPost=/usr/local/lib/iatb-fan/iatb-fan-handover.sh stop
+Restart=on-failure
+RestartSec=2
+TimeoutStartSec=15
+TimeoutStopSec=10
+KillSignal=SIGTERM
+UMask=0077
+RuntimeDirectory=iatb-fan
+RuntimeDirectoryMode=0755
+
+[Install]
+WantedBy=multi-user.target

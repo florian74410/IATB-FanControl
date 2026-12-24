@@ -95,7 +95,12 @@ def curve_target(temp: float, curve: dict[str, Any], minimum: int, maximum: int)
                 percent = float(left["percent"]) + ratio*(float(right["percent"])-float(left["percent"]))
                 segment = f'{left.get("name","P")} -> {right.get("name","P")}'
                 break
-    rpm = max(minimum, min(maximum, round(maximum*percent/100.0)))
+    # Match the existing application: below the first curve point, use
+    # the exact hardware minimum rather than extrapolating its percentage.
+    if temp < temps[0]:
+        rpm = minimum
+    else:
+        rpm = max(minimum, min(maximum, round(maximum*percent/100.0)))
     return percent, rpm, segment
 
 class Rules:

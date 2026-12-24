@@ -59,16 +59,6 @@ class Gauge(tk.Canvas):
         self.value = value if value is not None else 0
         self.actual = actual
         self.draw()
-    def animate(self, phase):
-        if not self.winfo_exists(): return
-        self.delete("scan_fx")
-        w,h=max(180,self.winfo_width()),max(200,self.winfo_height())
-        # A low-intensity scan beam moves across the glass; never changes the sensor values.
-        x=6+(phase % 100)/100*(w-12)
-        self.create_line(x,34,x,h-36,fill="#17435a",width=3,stipple="gray50",tags="scan_fx")
-        self.create_line(x,34,x,h-36,fill=CYAN,width=1,stipple="gray50",tags="scan_fx")
-        glow = 2 if phase % 20 < 10 else 1
-        self.create_line(2,2,w-2,2,fill=CYAN,width=glow,tags="scan_fx")
 
     def _label(self, x, y, text, color=TEXT, size=10, anchor="center", bold=False):
         self.create_text(x, y, text=text, fill=color, anchor=anchor,
@@ -185,15 +175,6 @@ class LoadBar(tk.Canvas):
     def set_value(self,value):
         self.value=max(0,min(100,float(value or 0)))
         self.draw()
-    def animate(self, phase):
-        if not self.winfo_exists(): return
-        self.delete("scan_fx")
-        w,h=max(240,self.winfo_width()),max(200,self.winfo_height())
-        x=6+(phase % 100)/100*(w-12)
-        self.create_line(x,34,x,h-10,fill="#17435a",width=3,stipple="gray50",tags="scan_fx")
-        self.create_line(x,34,x,h-10,fill=CYAN,width=1,stipple="gray50",tags="scan_fx")
-        glow=2 if phase%20<10 else 1
-        self.create_line(2,2,w-2,2,fill=CYAN,width=glow,tags="scan_fx")
 
     def draw(self):
         self.delete("all")
@@ -253,10 +234,9 @@ class FanControlGUI(tk.Tk):
         super().__init__()
         self.title("IATB-FanControl 0.5.0  |  THERMAL MONITOR")
         self.configure(bg=BG)
-        # Slight whole-window translucency; individual glass panels are rendered with layered textures.
+        # Keep the existing glass translucency and textured visual treatment.
         try: self.attributes("-alpha", 0.97)
         except tk.TclError: pass
-        self._animation_phase = 0
         sw,sh=self.winfo_screenwidth(),self.winfo_screenheight()
         # Dashboard composition follows the approved wide instrument-panel reference.
         width=max(1000,int(sw*.96)); height=max(680,int(sh*.90))
@@ -269,23 +249,23 @@ class FanControlGUI(tk.Tk):
         self.current_page="LIVE"
         self._build()
         self.refresh()
-        self._animate()
 
     def _build(self):
         style=ttk.Style(self); style.theme_use("clam")
         style.configure("TFrame",background=BG)
         style.configure("TLabel",background=BG,foreground=TEXT,font=FONT)
         style.configure("TButton",background="#0a2033",foreground=TEXT,
-                        padding=(11,8),font=("DejaVu Sans",9,"bold"),
-                        borderwidth=1,relief="raised")
-        style.map("TButton",background=[("active","#0c4665")],
-                  foreground=[("active","#ffffff")])
+                        padding=(12,8),font=("DejaVu Sans",9,"bold"),
+                        borderwidth=1,relief="flat",focuscolor=CYAN)
+        style.map("TButton",background=[("active","#10415b"),("pressed","#082338")],
+                  foreground=[("active","#ffffff")],relief=[("pressed","sunken")])
         style.configure("TCombobox",fieldbackground=PANEL2,background=PANEL2,
-                        foreground=TEXT,arrowcolor=CYAN,padding=6)
+                        foreground=TEXT,arrowcolor=CYAN,padding=6,
+                        bordercolor=LINE,lightcolor=LINE,darkcolor=LINE,relief="flat")
 
         # Header: brand, machine identity, read-only status.
         header=tk.Frame(self,bg="#050d18",height=78,
-                        highlightbackground=CYAN,highlightthickness=1,relief="ridge",bd=1)
+                        highlightbackground=LINE,highlightthickness=1,relief="flat",bd=0)
         header.pack(fill="x",padx=8,pady=(8,3))
         header.pack_propagate(False)
         # Layered metallic rail and subtle carbon etching across the header.
@@ -306,8 +286,8 @@ class FanControlGUI(tk.Tk):
                  padx=12,pady=8,highlightbackground=GREEN,highlightthickness=1)
         self.status_label.pack(side="right",padx=16)
 
-        nav=tk.Frame(self,bg="#040b14",highlightbackground="#12354b",highlightthickness=1,relief="ridge",bd=1)
-        nav.pack(fill="x",padx=12,pady=(3,5))
+        nav=tk.Frame(self,bg="#040b14",highlightbackground=LINE,highlightthickness=1,relief="flat",bd=0)
+        nav.pack(fill="x",padx=8,pady=(3,5))
         self.nav_buttons={}
         for label,page in [("∿  LIVE","LIVE"),("▤  HISTORIQUE DB","DB"),
                            ("⚙  RÈGLES","RULES"),("☷  RÉGLAGES","SETTINGS")]:
@@ -316,7 +296,7 @@ class FanControlGUI(tk.Tk):
             self.nav_buttons[page]=btn
 
         # Reserve bottom strips first so the main instrument panels get all remaining height.
-        self.bottom=tk.Frame(self,bg="#050d18",highlightbackground=CYAN,highlightthickness=1,relief="ridge",bd=1)
+        self.bottom=tk.Frame(self,bg="#050d18",highlightbackground=LINE,highlightthickness=1,relief="flat",bd=0)
         self.bottom.pack(fill="x",side="bottom",padx=8,pady=(3,7))
         tk.Frame(self.bottom,bg="#0e3146",height=3).place(x=0,y=0,relwidth=1)
         tk.Label(self.bottom,text="☷  SÉLECTION COURBE / RÈGLES",bg="#050d18",
@@ -345,6 +325,8 @@ class FanControlGUI(tk.Tk):
         self.live.grid_columnconfigure(2,weight=2,uniform="instrument")
         self.live.grid_rowconfigure(0,weight=5)
         self.live.grid_rowconfigure(1,weight=1,minsize=88)
+        # Shared geometry rhythm: identical outer gutters and module spacing across the dashboard.
+        self.content.grid_columnconfigure(0,weight=1)
 
         self.rpm=Gauge(self.live,"rpm"); self.rpm.grid(row=0,column=0,sticky="nsew",padx=4,pady=4)
         self.temp=Gauge(self.live,"temp"); self.temp.grid(row=0,column=1,sticky="nsew",padx=4,pady=4)
@@ -455,15 +437,6 @@ class FanControlGUI(tk.Tk):
         source=files[sel[0]]
         dest=filedialog.asksaveasfilename(initialfile=source.name,defaultextension=source.suffix)
         if dest:shutil.copy2(source,dest)
-
-    def _animate(self):
-        # 12 fps is enough for a visible HUD sweep while keeping the lightweight Tk GUI responsive.
-        self._animation_phase = (self._animation_phase + 1) % 100
-        for widget in (getattr(self,"rpm",None),getattr(self,"temp",None),getattr(self,"load",None)):
-            if widget is not None:
-                try: widget.animate(self._animation_phase)
-                except tk.TclError: pass
-        if self.winfo_exists(): self.after(80,self._animate)
 
     def refresh(self):
         try:

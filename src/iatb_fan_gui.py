@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""IATB-FanControl GUI — Tkinter/stdlib, read-only simulation."""
+"""IATB-FanControl GUI — supervision et bascule mbpfan/IATB."""
 from __future__ import annotations
 import importlib.util
 import json
@@ -129,7 +129,7 @@ class Gauge(tk.Canvas):
             self._label(cx,cy-8,f"{int(val):,}".replace(",", " "),TEXT,
                         max(22,int(min(w,h)/9)), "center", True)
             self._label(cx,cy+min(52,h*.12),"RPM",CYAN,max(15,int(min(w,h)/18)),"center",True)
-            self._label(cx,cy+min(82,h*.19),"RPM SIMULÉS",MUTED,9,"center",True)
+            self._label(cx,cy+min(82,h*.19),"RPM / CONSIGNE",MUTED,9,"center",True)
             band_y=h-29
             self.create_rectangle(18,band_y-13,w-18,band_y+11,fill="#071321",outline="#17415a",width=1)
             self._label(30,band_y,f"∿  RPM mesurés (lecture) : {self.actual if self.actual is not None else 'N/D'} RPM",
@@ -248,6 +248,7 @@ class FanControlGUI(tk.Tk):
         self.data={}
         self.current_page="LIVE"
         self._build()
+        self.after(500, self.ensure_watchdog)
         self.refresh()
 
     def _build(self):
@@ -263,7 +264,7 @@ class FanControlGUI(tk.Tk):
                         foreground=TEXT,arrowcolor=CYAN,padding=6,
                         bordercolor=LINE,lightcolor=LINE,darkcolor=LINE,relief="flat")
 
-        # Header: brand, machine identity, read-only status.
+        # Header: brand, machine identity, current fan controller.
         header=tk.Frame(self,bg="#050d18",height=78,
                         highlightbackground=LINE,highlightthickness=1,relief="flat",bd=0)
         header.pack(fill="x",padx=8,pady=(8,3))
@@ -281,10 +282,12 @@ class FanControlGUI(tk.Tk):
         tk.Label(header,text="FANCONTROL\nMONITORING THERMIQUE  /  MacBookPro8,1",
                  justify="left",bg="#050d18",fg=TEXT,
                  font=("DejaVu Sans",10,"bold")).pack(side="left",padx=4)
-        self.status_label=tk.Label(header,text="●  SIMULATION / LECTURE SEULE",
+        self.switch_button=ttk.Button(header,text="BASCULER VERS IATB",command=self.switch_controller)
+        self.switch_button.pack(side="right",padx=(4,12),pady=14)
+        self.status_label=tk.Label(header,text="●  DÉTECTION DU CONTRÔLEUR…",
                  bg="#062014",fg=GREEN,font=("DejaVu Sans",10,"bold"),
                  padx=12,pady=8,highlightbackground=GREEN,highlightthickness=1)
-        self.status_label.pack(side="right",padx=16)
+        self.status_label.pack(side="right",padx=4)
 
         nav=tk.Frame(self,bg="#040b14",highlightbackground=LINE,highlightthickness=1,relief="flat",bd=0)
         nav.pack(fill="x",padx=8,pady=(3,5))
@@ -314,7 +317,7 @@ class FanControlGUI(tk.Tk):
         ttk.Button(self.bottom,text="▤  Règles JSON…",command=self.load_custom_rules).pack(side="left",padx=5)
 
         self.footer=tk.Label(self,bg="#030a12",fg=MUTED,
-             text="ⓘ  Aucune écriture sur le matériel. mbpfan reste actif  •  Rafraîchissement ~1 s",
+             text="ⓘ  Contrôleur matériel détecté automatiquement  •  Rafraîchissement ~1 s",
              font=("DejaVu Sans",9),anchor="w",padx=14)
         self.footer.pack(fill="x",side="bottom",padx=8,pady=(0,3))
 
@@ -338,7 +341,7 @@ class FanControlGUI(tk.Tk):
         cards=[
             ("action","⬡  RÈGLE ACTIVE","En attente"),
             ("segment","⌁  COURBE SÉLECTIONNÉE","Profil actif"),
-            ("mbpfan","✓  STATUT MBPFAN","Lecture seule"),
+            ("mbpfan","⚙  CONTRÔLEUR ACTIF","Détection en cours"),
             ("history","▤  HISTORIQUE","Base journalière"),
         ]
         for i,(key,title,subtitle) in enumerate(cards):
@@ -356,6 +359,57 @@ class FanControlGUI(tk.Tk):
             self.metric_labels[key]=v
 
 
+
+    def admin_script(self):
+        local = Path(__file__).resolve().parent.parent / "scripts" / "iatb-fan-admin.sh"
+        installed = Path("/usr/local/lib/iatb-fan/iatb-fan-admin.sh")
+        return installed if installed.exists() else local
+
+    def run_admin_action(self, action):
+        helper = self.admin_script()
+        if not helper.exists():
+            raise RuntimeError("Script d’administration absent. Mets à jour le dépôt puis relance l’application.")
+        command = ["pkexec", "/bin/bash", str(helper), action, str(CURVE), str(RULES)]
+        return CORE.subprocess.run(command, capture_output=True, text=True, timeout=90, check=False)
+
+    def ensure_watchdog(self):
+        try:
+            load_state = CORE.subprocess.run(
+                ["systemctl", "show", "-p", "LoadState", "--value", "iatb-fan-watchdog.service"],
+                capture_output=True, text=True, timeout=3, check=False
+            ).stdout.strip()
+            active = CORE.service_state("iatb-fan-watchdog.service") == "active"
+            if load_state != "loaded" or not active:
+                result = self.run_admin_action("install")
+                if result.returncode != 0:
+                    detail = (result.stderr or result.stdout or "Installation annulée.").strip()
+                    self.footer.configure(text=f"Watchdog non démarré : {detail[-220:]}")
+                else:
+                    self.footer.configure(text="Service watchdog installé et démarré.")
+        except Exception as exc:
+            self.footer.configure(text=f"Watchdog indisponible : {exc}")
+
+    def switch_controller(self):
+        watchdog = CORE.watchdog_status()
+        current = watchdog.get("controller", "unknown")
+        target = "mbpfan" if current == "iatb" else "iatb"
+        label = "mbpfan" if target == "mbpfan" else "IATB"
+        if not messagebox.askyesno("Changer le contrôleur", f"Transférer le contrôle des ventilateurs vers {label} ?"):
+            return
+        self.switch_button.configure(state="disabled", text="BASCULE EN COURS…")
+        self.update_idletasks()
+        try:
+            result = self.run_admin_action(target)
+            if result.returncode != 0:
+                detail = (result.stderr or result.stdout or "Bascule annulée.").strip()
+                messagebox.showerror("Bascule impossible", detail[-1200:])
+            else:
+                messagebox.showinfo("Contrôleur ventilateur", (result.stdout or f"Contrôle transféré vers {label}.").strip())
+        except Exception as exc:
+            messagebox.showerror("Contrôleur ventilateur", str(exc))
+        finally:
+            self.switch_button.configure(state="normal", text="BASCULER VERS " + ("MBPFAN" if target == "mbpfan" else "IATB"))
+            self.after(500, self.refresh)
 
     def show_page(self,page):
         self.current_page=page
@@ -459,17 +513,50 @@ class FanControlGUI(tk.Tk):
             fan_state=str(data.get("mbpfan","N/D"))
             watchdog=data.get("watchdog",{})
             watchdog_controller=str(watchdog.get("controller","unknown"))
-            watchdog_state="absent / N-D" if not watchdog.get("version") else ("conflit" if watchdog_controller=="conflict" else "surveillance active")
+            controller_status={}
+            try:
+                controller_status=json.loads(Path("/run/iatb-fan/controller-status.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                pass
+            if watchdog_controller == "iatb" and controller_status:
+                target_rpm=controller_status.get("fan_target_rpm", data.get("fan",{}).get("output"))
+                actual_rpm=controller_status.get("fan_actual_rpm", data.get("fan",{}).get("rpm"))
+                self.rpm.set_value(target_rpm, actual_rpm)
+                action=str(controller_status.get("action",action)).replace("_"," ")
+            else:
+                self.rpm.set_value(data.get("fan",{}).get("output") or data.get("fan",{}).get("rpm"),
+                                   data.get("fan",{}).get("rpm"))
+            watchdog_state="absent" if not watchdog.get("version") else ("CONFLIT" if watchdog_controller=="conflict" else "actif")
+            if watchdog_controller == "iatb":
+                controller_label="IATB"
+            elif watchdog_controller == "mbpfan":
+                controller_label="MBPFAN"
+            elif watchdog_controller == "conflict":
+                controller_label="CONFLIT"
+            else:
+                controller_label="INCONNU"
             history_text=f"Base journalière : OK\\n{datetime.now().strftime('%Y-%m-%d')}"
             values={
                 "action":f"{action}\\nProtection thermique / règle active",
                 "segment":f"{profile_title}\\n{detail}",
-                "mbpfan":f"{fan_state} (lecture seule)\\nWatchdog : {watchdog_state} | Contrôleur : {watchdog_controller}",
+                "mbpfan":f"{controller_label}\\nmbpfan : {fan_state} | Watchdog : {watchdog_state}",
                 "history":history_text,
             }
             for key,val in values.items():
                 self.metric_labels[key].configure(text=val)
-            self.status_label.configure(text="●  SIMULATION / LECTURE SEULE",fg=GREEN)
+            if watchdog_controller == "iatb":
+                self.status_label.configure(text="●  IATB PILOTE LES VENTILATEURS",fg=GREEN)
+                self.switch_button.configure(text="BASCULER VERS MBPFAN")
+                self.footer.configure(text=f"Contrôleur : IATB  •  Consigne : {controller_status.get('fan_target_rpm','N/D')} RPM  •  Mesure : {controller_status.get('fan_actual_rpm','N/D')} RPM")
+            elif watchdog_controller == "mbpfan":
+                self.status_label.configure(text="●  MBPFAN PILOTE LES VENTILATEURS",fg=GREEN)
+                self.switch_button.configure(text="BASCULER VERS IATB")
+                self.footer.configure(text=f"Contrôleur : mbpfan  •  Vitesse mesurée : {data.get('fan',{}).get('rpm','N/D')} RPM  •  Watchdog : {watchdog_state}")
+            elif watchdog_controller == "conflict":
+                self.status_label.configure(text="⚠ CONFLIT DE CONTRÔLE",fg=RED)
+                self.switch_button.configure(text="BASCULER VERS MBPFAN")
+            else:
+                self.status_label.configure(text="⚠ CONTRÔLEUR INCONNU",fg=ORANGE)
             errors=[data.get("curve_error"),data.get("rules_error")]
             if any(errors): self.status_label.configure(text="⚠ ERREUR CONFIGURATION",fg=ORANGE)
         except Exception as exc:

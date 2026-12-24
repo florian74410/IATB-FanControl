@@ -275,6 +275,24 @@ def service_state(unit: str) -> str:
         return "inconnu"
 
 
+def watchdog_status(path: Path = Path("/run/iatb-fan/watchdog-status.json")) -> dict[str, Any]:
+    """Lire le statut publié par le watchdog sans lui envoyer de commande."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError("Le statut du watchdog n'est pas un objet JSON.")
+        return data
+    except (OSError, ValueError, json.JSONDecodeError):
+        return {
+            "version": None,
+            "controller": "unknown",
+            "services": {},
+            "hardware_writes_enabled": False,
+            "handover_ready": False,
+            "message": "Watchdog non installé ou statut indisponible.",
+        }
+
+
 def status_data(rule_engine: RuleEngine | None = None) -> dict[str, Any]:
     fan = read_fan()
     try:
@@ -303,7 +321,7 @@ def status_data(rule_engine: RuleEngine | None = None) -> dict[str, Any]:
     return {"temperature": temp, "load": load, "fan": fan,
             "percent": percent, "target": target, "segment": segment,
             "action": action, "active_rules": active_rules,
-            "mbpfan": service_state("mbpfan"), "curve_error": curve_error,
+            "mbpfan": service_state("mbpfan"), "watchdog": watchdog_status(), "curve_error": curve_error,
             "rules_error": rules_error}
 
 

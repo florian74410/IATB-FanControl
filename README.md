@@ -1,6 +1,6 @@
 # IATB-FanControl
 
-Petit outil Python 3 (bibliothèque standard uniquement) pour surveiller les températures et simuler une courbe de ventilation sur Linux, notamment MacBookPro8,1. Version actuelle : 0.4.1.
+Petit outil Python 3 (bibliothèque standard uniquement) pour surveiller les températures et simuler une courbe de ventilation sur Linux, notamment MacBookPro8,1. Version actuelle : 0.5.0.
 
 ## Sécurité — version initiale
 
@@ -17,8 +17,7 @@ bash install.sh
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
-## Commandes
-
+## Interface graphique\n\nLancer l’interface responsive avec `iatb-fan-gui`. Elle affiche un compte-tours simulé de 0 à 7000 RPM, la vitesse mesurée en lecture seule, la température CPU (0–120 °C), la charge CPU, la règle appliquée, les rapports SQLite et les réglages. Le sélecteur inférieur permet de passer entre `LINEAR` et `STEP`, de charger un fichier de courbe JSON ou des règles JSON. Les configurations remplacées sont sauvegardées avec un suffixe daté. Tkinter utilise la bibliothèque standard Python.\n\nDeux profils intégrés :\n- `config/curve.json` : profil `LINEAR`, quatre points de référence et interpolation linéaire.\n- `config/curve-step.json` : profil `STEP`, consigne minimale de 2000 RPM jusqu’à 39 °C, 50 % à partir de 40 °C, 70 % à partir de 70 °C et 100 % à partir de 86 °C.\n\nLe profil STEP utilise une consigne constante entre les seuils. Les deux profils restent soumis aux règles prioritaires et à la simulation en lecture seule.\n\n## Commandes\n
 ```bash
 iatb-fan status
 iatb-fan curve show
@@ -47,7 +46,7 @@ Les états thermiques restent en mémoire pendant la session du tableau de bord.
 
 ## Configuration
 
-- `~/.config/iatb-fan/curve.json` : courbe simulée.
+- `~/.config/iatb-fan/curve.json` : courbe simulée active.\n- `~/.config/iatb-fan/profiles/` : profils LINEAR et STEP intégrés.
 - `~/.config/iatb-fan/rules.json` : seuils documentés.
 - `~/.local/state/iatb-fan/iatb-fan.log` : journal local.
 - `~/Documents/Rapport/IA-FanControl/iatb-fan-AAAA-MM-JJ.db` : base SQLite quotidienne.

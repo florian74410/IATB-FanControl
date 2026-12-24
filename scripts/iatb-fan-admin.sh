@@ -53,6 +53,9 @@ case "$ACTION" in
     set_mode enabled
     systemctl enable iatb-fan-controller.service
     if ! systemctl restart iatb-fan-controller.service; then
+      set_mode disabled
+      systemctl disable iatb-fan-controller.service || true
+      systemctl stop iatb-fan-controller.service || true
       systemctl start mbpfan.service || true
       echo "Échec du démarrage IATB : retour demandé à mbpfan." >&2
       exit 1
@@ -60,8 +63,11 @@ case "$ACTION" in
     systemctl enable --now iatb-fan-watchdog.service
     systemctl is-active --quiet iatb-fan-controller.service
     if systemctl is-active --quiet mbpfan.service; then
-      echo "Conflit : mbpfan est encore actif." >&2
+      echo "Conflit : mbpfan est encore actif. Retour vers mbpfan." >&2
+      set_mode disabled
+      systemctl disable iatb-fan-controller.service || true
       systemctl stop iatb-fan-controller.service || true
+      systemctl start mbpfan.service || true
       exit 1
     fi
     echo "IATB pilote maintenant les ventilateurs."

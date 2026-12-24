@@ -38,6 +38,9 @@ BLUE = "#087cff"
 GREEN = "#43ff79"
 ORANGE = "#ffb43b"
 RED = "#ff344d"
+VIOLET = "#8b5cff"
+GLASS = "#0a1a2a"
+CARBON = "#0b1119"
 FONT = ("DejaVu Sans", 10)
 MONO = ("DejaVu Sans Mono", 10)
 
@@ -56,6 +59,16 @@ class Gauge(tk.Canvas):
         self.value = value if value is not None else 0
         self.actual = actual
         self.draw()
+    def animate(self, phase):
+        if not self.winfo_exists(): return
+        self.delete("scan_fx")
+        w,h=max(180,self.winfo_width()),max(200,self.winfo_height())
+        # A low-intensity scan beam moves across the glass; never changes the sensor values.
+        x=6+(phase % 100)/100*(w-12)
+        self.create_line(x,34,x,h-36,fill="#17435a",width=3,stipple="gray50",tags="scan_fx")
+        self.create_line(x,34,x,h-36,fill=CYAN,width=1,stipple="gray50",tags="scan_fx")
+        glow = 2 if phase % 20 < 10 else 1
+        self.create_line(2,2,w-2,2,fill=CYAN,width=glow,tags="scan_fx")
 
     def _label(self, x, y, text, color=TEXT, size=10, anchor="center", bold=False):
         self.create_text(x, y, text=text, fill=color, anchor=anchor,
@@ -64,7 +77,17 @@ class Gauge(tk.Canvas):
     def draw(self):
         self.delete("all")
         w, h = max(180, self.winfo_width()), max(200, self.winfo_height())
-        self.create_rectangle(1, 1, w-2, h-2, outline="#0c2b40", width=1)
+        # Layered smoked-glass panel: deep gradient-like bands, carbon diagonals and scanlines.
+        self.create_rectangle(1, 1, w-2, h-2, fill="#071523", outline="#0c2b40", width=1)
+        for yy in range(5, h, 5):
+            self.create_line(2, yy, w-2, yy, fill="#091a29", width=1)
+        for xx in range(-h, w, 18):
+            self.create_line(xx, 2, xx+h, h-2, fill="#0b2030", width=1)
+        self.create_rectangle(4, 4, w-5, h-5, outline="#12384f", width=1, stipple="gray12")
+        # Angular corner brackets, like a machined instrument housing.
+        for x1,y1,x2,y2 in [(4,4,36,4),(4,4,4,28),(w-36,4,w-4,4),(w-4,4,w-4,28),
+                            (4,h-28,4,h-4),(4,h-4,36,h-4),(w-36,h-4,w-4,h-4),(w-4,h-28,w-4,h-4)]:
+            self.create_line(x1,y1,x2,y2,fill=CYAN,width=2)
         if self.kind == "rpm":
             self._label(18, 19, "◉  RÉGIME VENTILATEUR", CYAN, 11, "w", True)
             cx, cy = w * .50, h * .57
@@ -162,11 +185,26 @@ class LoadBar(tk.Canvas):
     def set_value(self,value):
         self.value=max(0,min(100,float(value or 0)))
         self.draw()
+    def animate(self, phase):
+        if not self.winfo_exists(): return
+        self.delete("scan_fx")
+        w,h=max(240,self.winfo_width()),max(200,self.winfo_height())
+        x=6+(phase % 100)/100*(w-12)
+        self.create_line(x,34,x,h-10,fill="#17435a",width=3,stipple="gray50",tags="scan_fx")
+        self.create_line(x,34,x,h-10,fill=CYAN,width=1,stipple="gray50",tags="scan_fx")
+        glow=2 if phase%20<10 else 1
+        self.create_line(2,2,w-2,2,fill=CYAN,width=glow,tags="scan_fx")
 
     def draw(self):
         self.delete("all")
         w=max(240,self.winfo_width()); h=max(200,self.winfo_height())
-        self.create_rectangle(1,1,w-2,h-2,outline="#0c2b40",width=1)
+        self.create_rectangle(1,1,w-2,h-2,fill="#071523",outline="#0c2b40",width=1)
+        for yy in range(5,h,5): self.create_line(2,yy,w-2,yy,fill="#091a29")
+        for xx in range(-h,w,18): self.create_line(xx,2,xx+h,h-2,fill="#0b2030")
+        self.create_rectangle(4,4,w-5,h-5,outline="#12384f",width=1,stipple="gray12")
+        for x1,y1,x2,y2 in [(4,4,34,4),(4,4,4,27),(w-34,4,w-4,4),(w-4,4,w-4,27),
+                            (4,h-27,4,h-4),(4,h-4,34,h-4),(w-34,h-4,w-4,h-4),(w-4,h-27,w-4,h-4)]:
+            self.create_line(x1,y1,x2,y2,fill=CYAN,width=2)
         self.create_text(18,19,anchor="nw",text="▦  CHARGE CPU",fill=CYAN,
                          font=("DejaVu Sans",11,"bold"))
         self.create_text(w-18,19,anchor="ne",text=f"{self.value:.0f} %",
@@ -215,6 +253,10 @@ class FanControlGUI(tk.Tk):
         super().__init__()
         self.title("IATB-FanControl 0.5.0  |  THERMAL MONITOR")
         self.configure(bg=BG)
+        # Slight whole-window translucency; individual glass panels are rendered with layered textures.
+        try: self.attributes("-alpha", 0.97)
+        except tk.TclError: pass
+        self._animation_phase = 0
         sw,sh=self.winfo_screenwidth(),self.winfo_screenheight()
         # Dashboard composition follows the approved wide instrument-panel reference.
         width=max(1000,int(sw*.96)); height=max(680,int(sh*.90))
@@ -227,6 +269,7 @@ class FanControlGUI(tk.Tk):
         self.current_page="LIVE"
         self._build()
         self.refresh()
+        self._animate()
 
     def _build(self):
         style=ttk.Style(self); style.theme_use("clam")
@@ -312,8 +355,11 @@ class FanControlGUI(tk.Tk):
         ]
         for i,(key,title,subtitle) in enumerate(cards):
             self.metrics.grid_columnconfigure(i,weight=1,uniform="metric")
-            box=tk.Frame(self.metrics,bg="#071725",highlightbackground=LINE,highlightthickness=1)
+            box=tk.Frame(self.metrics,bg="#071725",highlightbackground=LINE,highlightthickness=1,relief="ridge",bd=1)
             box.grid(row=0,column=i,sticky="nsew",padx=4,pady=3)
+            # Decorative etched top rail gives the status modules a layered hardware finish.
+            rail=tk.Frame(box,bg=CYAN,height=2); rail.pack(fill="x",side="top")
+            tk.Frame(box,bg="#0b2132",height=3).pack(fill="x",side="top")
             tk.Label(box,text=title,bg="#071725",fg=CYAN,
                      font=("DejaVu Sans",9,"bold"),anchor="w").pack(fill="x",padx=10,pady=(9,2))
             v=tk.Label(box,text=subtitle,bg="#071725",fg=GREEN if key=="mbpfan" else TEXT,
@@ -403,6 +449,15 @@ class FanControlGUI(tk.Tk):
         source=files[sel[0]]
         dest=filedialog.asksaveasfilename(initialfile=source.name,defaultextension=source.suffix)
         if dest:shutil.copy2(source,dest)
+
+    def _animate(self):
+        # 12 fps is enough for a visible HUD sweep while keeping the lightweight Tk GUI responsive.
+        self._animation_phase = (self._animation_phase + 1) % 100
+        for widget in (getattr(self,"rpm",None),getattr(self,"temp",None),getattr(self,"load",None)):
+            if widget is not None:
+                try: widget.animate(self._animation_phase)
+                except tk.TclError: pass
+        if self.winfo_exists(): self.after(80,self._animate)
 
     def refresh(self):
         try:

@@ -130,7 +130,10 @@ def target_rpm(temp_c: float, curve: dict[str, Any],
                fan_min: int, fan_max: int) -> tuple[float, int, str]:
     validate_curve(curve)
     points = curve["points"]
-    if temp_c <= points[0]["temp_c"]:
+    if temp_c < points[0]["temp_c"]:
+        # En dessous du premier point, la simulation applique le minimum matériel exact.
+        return float(points[0]["percent"]), fan_min, points[0].get("name", "P1_MIN")
+    if temp_c == points[0]["temp_c"]:
         percent = float(points[0]["percent"])
         segment = points[0].get("name", "P1_MIN")
     elif temp_c >= points[-1]["temp_c"]:

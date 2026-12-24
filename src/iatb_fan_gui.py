@@ -457,11 +457,14 @@ class FanControlGUI(tk.Tk):
             else:
                 detail="39°C MINI | 40°C:50% | 70°C:70% | 86°C:100%"
             fan_state=str(data.get("mbpfan","N/D"))
+            watchdog=data.get("watchdog",{})
+            watchdog_controller=str(watchdog.get("controller","unknown"))
+            watchdog_state="absent / N-D" if not watchdog.get("version") else ("conflit" if watchdog_controller=="conflict" else "surveillance active")
             history_text=f"Base journalière : OK\\n{datetime.now().strftime('%Y-%m-%d')}"
             values={
                 "action":f"{action}\\nProtection thermique / règle active",
                 "segment":f"{profile_title}\\n{detail}",
-                "mbpfan":f"{fan_state} (lecture seule)\\nAucune commande envoyée",
+                "mbpfan":f"{fan_state} (lecture seule)\\nWatchdog : {watchdog_state} | Contrôleur : {watchdog_controller}",
                 "history":history_text,
             }
             for key,val in values.items():

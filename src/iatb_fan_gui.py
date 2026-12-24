@@ -452,6 +452,19 @@ class FanControlGUI(tk.Tk):
         for widget in self.content.winfo_children():
             if widget is not self.live: widget.destroy()
 
+    def sync_hardware_config(self):
+        if CORE.watchdog_status().get("controller") != "iatb":
+            return
+        try:
+            result = self.run_admin_action("sync")
+            if result.returncode != 0:
+                detail = (result.stderr or result.stdout or "Synchronisation impossible.").strip()
+                messagebox.showerror("Réglages matériels", detail[-1200:])
+            else:
+                self.footer.configure(text="Réglages synchronisés avec le contrôleur IATB.")
+        except Exception as exc:
+            messagebox.showerror("Réglages matériels", str(exc))
+
     def apply_profile(self):
         name=self.profile.get()
         source=CONFIG/"profiles"/("curve-linear.json" if name.startswith("LINEAR") else "curve-step.json")
@@ -463,6 +476,7 @@ class FanControlGUI(tk.Tk):
             if CURVE.exists(): shutil.copy2(CURVE,backup)
             shutil.copy2(source,CURVE)
             self.engine=CORE.load_rule_engine()
+            self.sync_hardware_config()
             messagebox.showinfo("Profil appliqué",f"{curve.get('name')}\nSauvegarde précédente : {backup.name if backup.exists() else 'aucune'}")
             self.refresh()
         except Exception as exc: messagebox.showerror("Erreur de profil",str(exc))
@@ -475,6 +489,7 @@ class FanControlGUI(tk.Tk):
             backup=CURVE.with_name("curve.json.backup-"+datetime.now().strftime("%Y%m%d-%H%M%S"))
             shutil.copy2(CURVE,backup); shutil.copy2(path,CURVE)
             self.profile.set("LINEAR — 4 références" if curve.get("interpolation","linear")=="linear" else "STEP — paliers")
+            self.sync_hardware_config()
             self.refresh(); messagebox.showinfo("Courbe chargée",f"Configuration validée. Sauvegarde : {backup.name}")
         except Exception as exc:messagebox.showerror("Courbe invalide",str(exc))
 
@@ -487,7 +502,7 @@ class FanControlGUI(tk.Tk):
                 raise ValueError("ZERO RPM doit être désactivé.")
             backup=RULES.with_name("rules.json.backup-"+datetime.now().strftime("%Y%m%d-%H%M%S"))
             shutil.copy2(RULES,backup); shutil.copy2(path,RULES)
-            self.engine=CORE.load_rule_engine(); self.refresh()
+            self.engine=CORE.load_rule_engine(); self.sync_hardware_config(); self.refresh()
             messagebox.showinfo("Règles chargées",f"Règles validées. Sauvegarde : {backup.name}")
         except Exception as exc:messagebox.showerror("Règles invalides",str(exc))
 

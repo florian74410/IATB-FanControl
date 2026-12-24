@@ -9,7 +9,6 @@ StartLimitBurst=5
 [Service]
 Type=simple
 EnvironmentFile=-/etc/iatb-fan/controller.env
-Environment=IATB_FAN_HARDWARE_WRITES=disabled
 Environment=IATB_FAN_CONFIG_DIR=/etc/iatb-fan
 ExecStartPre=/usr/local/lib/iatb-fan/iatb-fan-handover.sh start
 ExecStart=/usr/bin/python3 /usr/local/lib/iatb-fan/iatb_fan_controller.py

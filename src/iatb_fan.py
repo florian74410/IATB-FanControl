@@ -7,6 +7,7 @@ import curses
 import gzip
 import json
 import logging
+import os
 import sqlite3
 import shutil
 import subprocess
@@ -16,7 +17,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 BASE = Path.home() / ".config" / "iatb-fan"
 CURVE_PATH = BASE / "curve.json"
 RULES_PATH = BASE / "rules.json"
@@ -202,11 +203,22 @@ def record_snapshot(data: dict[str, Any], report_dir: Path = REPORT_DIR,
             continue
         archive = old_db.with_suffix(old_db.suffix + ".gz")
         if archive.exists():
+            # Ne jamais écraser une archive existante ni supprimer sa base source.
             continue
-        with old_db.open("rb") as source, gzip.open(archive, "wb") as target:
-            shutil.copyfileobj(source, target)
-        old_db.unlink()
-        logging.info("Base journalière archivée : %s", archive)
+        # Compresser vers un fichier temporaire, puis publier l'archive atomiquement.
+        # Si la compression est interrompue, la base originale reste intacte.
+        temporary_archive = archive.with_name(archive.name + ".tmp")
+        try:
+            with old_db.open("rb") as source, gzip.open(temporary_archive, "wb") as target:
+                shutil.copyfileobj(source, target)
+            os.replace(temporary_archive, archive)
+            old_db.unlink()
+            logging.info("Base journalière archivée : %s", archive)
+        finally:
+            try:
+                temporary_archive.unlink()
+            except FileNotFoundError:
+                pass
 
     db_path = report_dir / f"iatb-fan-{moment:%Y-%m-%d}.db"
     fan = data.get("fan", {})

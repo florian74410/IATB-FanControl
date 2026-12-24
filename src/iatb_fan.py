@@ -17,7 +17,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 BASE = Path.home() / ".config" / "iatb-fan"
 CURVE_PATH = BASE / "curve.json"
 RULES_PATH = BASE / "rules.json"
@@ -158,6 +158,101 @@ def target_rpm(temp_c: float, curve: dict[str, Any],
     return percent, rpm, segment
 
 
+
+class RuleEngine:
+    """Moteur de règles thermiques en simulation; aucun accès en écriture au matériel."""
+
+    def __init__(self, rules: dict[str, Any], clock=time.monotonic):
+        self.rules = rules
+        self.clock = clock
+        self.active = {"low_idle": False, "powerful": False,
+                       "thermal_guard": False, "thermal_max": False}
+        self._clear_since: dict[str, float | None] = {
+            "thermal_guard": None, "thermal_max": None
+        }
+
+    def update(self, temp: float | None, load: float | None,
+               base_percent: float, base_rpm: int,
+               fan_min: int, fan_max: int,
+               now: float | None = None) -> dict[str, Any]:
+        moment = self.clock() if now is None else now
+        for name in self.active:
+            section = self.rules.get(name, {})
+            if not section.get("enabled", False):
+                self.active[name] = False
+                if name in self._clear_since:
+                    self._clear_since[name] = None
+
+        low = self.rules.get("low_idle", {})
+        if low.get("enabled", False) and load is not None:
+            if not self.active["low_idle"] and load < float(low["activate_below_cpu_percent"]):
+                self.active["low_idle"] = True
+            elif self.active["low_idle"] and load > float(low["deactivate_above_cpu_percent"]):
+                self.active["low_idle"] = False
+
+        powerful = self.rules.get("powerful", {})
+        if powerful.get("enabled", False) and load is not None:
+            if not self.active["powerful"] and load > float(powerful["activate_above_cpu_percent"]):
+                self.active["powerful"] = True
+            elif self.active["powerful"] and load < float(powerful["deactivate_below_cpu_percent"]):
+                self.active["powerful"] = False
+
+        for name, threshold_key, clear_key in (
+            ("thermal_guard", "activate_at_celsius", "clear_below_celsius"),
+            ("thermal_max", "activate_at_celsius", "clear_below_celsius"),
+        ):
+            section = self.rules.get(name, {})
+            if not section.get("enabled", False) or temp is None:
+                continue
+            if not self.active[name] and temp >= float(section[threshold_key]):
+                self.active[name] = True
+                self._clear_since[name] = None
+            if self.active[name]:
+                if temp < float(section[clear_key]):
+                    if self._clear_since[name] is None:
+                        self._clear_since[name] = moment
+                    duration = float(section.get("clear_after_seconds", 10))
+                    if moment - float(self._clear_since[name]) >= duration:
+                        self.active[name] = False
+                        self._clear_since[name] = None
+                else:
+                    self._clear_since[name] = None
+
+        # Priorité : THERMAL_MAX > THERMAL_GUARD > POWERFUL > LOW_IDLE > courbe.
+        percent, rpm, action = base_percent, base_rpm, "CURVE"
+        if self.active["thermal_max"]:
+            percent = float(self.rules["thermal_max"]["target_percent"])
+            rpm = round(fan_max * percent / 100.0)
+            action = "THERMAL_MAX"
+        elif self.active["thermal_guard"]:
+            percent = max(percent, float(self.rules["thermal_guard"]["minimum_target_percent"]))
+            rpm = round(fan_max * percent / 100.0)
+            action = "THERMAL_GUARD"
+        elif self.active["powerful"]:
+            percent = float(powerful["target_percent"])
+            rpm = round(fan_max * percent / 100.0)
+            action = "POWERFUL"
+        elif self.active["low_idle"]:
+            rpm = int(low["target_rpm"])
+            rpm = max(fan_min, min(fan_max, rpm))
+            percent = rpm * 100.0 / fan_max if fan_max else 0.0
+            action = "LOW_IDLE"
+
+        rpm = max(fan_min, min(fan_max, int(round(rpm))))
+        active_rules = [name.upper() for name, enabled in self.active.items() if enabled]
+        return {"percent": percent, "target": rpm, "action": action,
+                "active_rules": active_rules, "flags": dict(self.active)}
+
+
+def load_rule_engine() -> RuleEngine:
+    rules = load_json(RULES_PATH)
+    if rules.get("mode") != "simulation":
+        raise ValueError("Le moteur de règles doit rester en mode simulation.")
+    if rules.get("zero_rpm", {}).get("enabled", False):
+        raise ValueError("Le zéro RPM est interdit dans cette version.")
+    return RuleEngine(rules)
+
+
 def service_state(unit: str) -> str:
     try:
         result = subprocess.run(["systemctl", "is-active", unit],
@@ -167,7 +262,7 @@ def service_state(unit: str) -> str:
         return "inconnu"
 
 
-def status_data() -> dict[str, Any]:
+def status_data(rule_engine: RuleEngine | None = None) -> dict[str, Any]:
     fan = read_fan()
     try:
         curve = load_json(CURVE_PATH)
@@ -176,14 +271,27 @@ def status_data() -> dict[str, Any]:
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         curve, curve_error = {}, str(exc)
     temp = read_cpu_temperature()
+    load = read_cpu_load()
     minimum, maximum = int(fan["min"] or 2000), int(fan["max"] or 6200)
     if temp is not None and curve:
         percent, target, segment = target_rpm(temp, curve, minimum, maximum)
     else:
         percent, target, segment = None, None, "indisponible"
-    return {"temperature": temp, "load": read_cpu_load(), "fan": fan,
+    rules_error = None
+    action, active_rules = "CURVE", []
+    if percent is not None and target is not None:
+        try:
+            engine = rule_engine or load_rule_engine()
+            result = engine.update(temp, load, percent, target, minimum, maximum)
+            percent, target = result["percent"], result["target"]
+            action, active_rules = result["action"], result["active_rules"]
+        except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
+            rules_error = str(exc)
+    return {"temperature": temp, "load": load, "fan": fan,
             "percent": percent, "target": target, "segment": segment,
-            "mbpfan": service_state("mbpfan"), "curve_error": curve_error}
+            "action": action, "active_rules": active_rules,
+            "mbpfan": service_state("mbpfan"), "curve_error": curve_error,
+            "rules_error": rules_error}
 
 
 def record_snapshot(data: dict[str, Any], report_dir: Path = REPORT_DIR,
@@ -239,9 +347,16 @@ def record_snapshot(data: dict[str, Any], report_dir: Path = REPORT_DIR,
                 curve_percent REAL,
                 target_rpm INTEGER,
                 curve_segment TEXT,
-                curve_error TEXT
+                curve_error TEXT,
+                rule_action TEXT,
+                active_rules TEXT
             )
         """)
+        columns = {row[1] for row in connection.execute("PRAGMA table_info(samples)")}
+        if "rule_action" not in columns:
+            connection.execute("ALTER TABLE samples ADD COLUMN rule_action TEXT")
+        if "active_rules" not in columns:
+            connection.execute("ALTER TABLE samples ADD COLUMN active_rules TEXT")
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_samples_timestamp ON samples(timestamp)"
         )
@@ -249,14 +364,16 @@ def record_snapshot(data: dict[str, Any], report_dir: Path = REPORT_DIR,
             INSERT INTO samples (
                 timestamp, cpu_temp_c, cpu_load_pct, fan_label, fan_rpm,
                 fan_min_rpm, fan_max_rpm, fan_output_rpm, fan_manual,
-                mbpfan_state, curve_percent, target_rpm, curve_segment, curve_error
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                mbpfan_state, curve_percent, target_rpm, curve_segment, curve_error,
+                rule_action, active_rules
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
             moment.isoformat(timespec="seconds"),
             data.get("temperature"), data.get("load"), fan.get("label"),
             fan.get("rpm"), fan.get("min"), fan.get("max"), fan.get("output"),
             fan.get("manual"), data.get("mbpfan"), data.get("percent"),
             data.get("target"), data.get("segment"), data.get("curve_error"),
+            data.get("action"), json.dumps(data.get("active_rules", []), ensure_ascii=False),
         ))
     return db_path
 
@@ -282,6 +399,8 @@ def cmd_status(_: argparse.Namespace) -> int:
     print(f"Service mbpfan   : {data['mbpfan']}")
     print(f"Point de courbe  : {data['segment']}")
     print(f"Cible simulée    : {fmt(target, ' tr/min')}")
+    print(f"Règle appliquée  : {data.get('action', 'CURVE')}")
+    print(f"Règles actives   : {', '.join(data.get('active_rules', [])) or 'aucune'}")
     if data["curve_error"]:
         print(f"Erreur courbe    : {data['curve_error']}")
     print("Historique enregistré :", history_path)
@@ -298,6 +417,7 @@ def cmd_curve_show(_: argparse.Namespace) -> int:
 
 def cmd_rules_show(_: argparse.Namespace) -> int:
     print(json.dumps(load_json(RULES_PATH), ensure_ascii=False, indent=2))
+    print("\\nPriorité simulée : THERMAL_MAX > THERMAL_GUARD > POWERFUL > LOW_IDLE > CURVE")
     return 0
 
 
@@ -336,10 +456,11 @@ def cmd_logs(_: argparse.Namespace) -> int:
 
 def cmd_dashboard(_: argparse.Namespace) -> int:
     def draw(screen: Any) -> None:
+        rule_engine = load_rule_engine()
         curses.curs_set(0)
         screen.nodelay(True)
         while True:
-            data = status_data()
+            data = status_data(rule_engine)
             try:
                 history_path = record_snapshot(data)
                 history_message = f"Historique : {history_path.name}"
@@ -358,8 +479,11 @@ def cmd_dashboard(_: argparse.Namespace) -> int:
                 f"Ventilateur         : {fan['label']} — {fmt(fan['rpm'], ' tr/min')}",
                 f"Plage min/max       : {fmt(fan['min'])} / {fmt(fan['max'])} tr/min",
                 f"Cible calculée      : {fmt(target, ' tr/min')}",
+                f"Règle appliquée      : {data.get('action', 'CURVE')}",
+                f"Règles actives       : {', '.join(data.get('active_rules', [])) or 'aucune'}",
                 f"Point de courbe     : {data['segment']}",
                 f"Service mbpfan      : {data['mbpfan']}",
+                f"Erreur règles       : {data.get('rules_error') or 'aucune'}",
                 history_message,
                 "",
                 "Aucune commande matérielle n'est envoyée.",

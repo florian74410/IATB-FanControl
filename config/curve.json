@@ -1,6 +1,6 @@
 {
-  "name": "MacBookPro8,1 - courbe prudente",
-  "description": "Simulation uniquement; vérifier les RPM réels avant tout pilotage.",
+  "name": "MacBookPro8,1 - courbe à paliers",
+  "description": "Simulation uniquement. Références: 30 °C = 35 %, 50 °C = 50 %, 70 °C = 70 %, 86 °C = 100 %. Interpolation linéaire entre les points.",
   "fan_min_rpm": 2000,
   "fan_max_rpm": 6200,
   "zero_rpm": {
@@ -8,10 +8,26 @@
     "reason": "Arrêt du ventilateur non confirmé sur ce matériel."
   },
   "points": [
-    { "name": "P1_MIN", "temp_c": 30, "percent": 32.3 },
-    { "name": "P2_MED", "temp_c": 50, "percent": 50 },
-    { "name": "P3_HIGH", "temp_c": 70, "percent": 70 },
-    { "name": "P4_MAX", "temp_c": 86, "percent": 100 }
+    {
+      "name": "P1_MIN",
+      "temp_c": 30,
+      "percent": 35
+    },
+    {
+      "name": "P2_MED",
+      "temp_c": 50,
+      "percent": 50
+    },
+    {
+      "name": "P3_HIGH",
+      "temp_c": 70,
+      "percent": 70
+    },
+    {
+      "name": "P4_MAX",
+      "temp_c": 86,
+      "percent": 100
+    }
   ],
   "interpolation": "linear",
   "rpm_mapping": "percent_of_max_then_clamp_to_hardware_min"

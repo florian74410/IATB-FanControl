@@ -394,8 +394,47 @@ class FanControlGUI(tk.Tk):
         except Exception as exc:
             self.footer.configure(text=f"Watchdog indisponible : {exc}")
 
+    def watchdog_status(self):
+        # Compatibility with an older installed iatb_fan.py.
+        try:
+            if hasattr(CORE, "watchdog_status"):
+                return CORE.watchdog_status()
+        except Exception:
+            pass
+        status_file = Path("/run/iatb-fan/watchdog-status.json")
+        try:
+            data = json.loads(status_file.read_text(encoding="utf-8"))
+            if isinstance(data, dict) and data.get("controller"):
+                return data
+        except (OSError, ValueError, TypeError):
+            pass
+
+        def state(unit):
+            try:
+                result = CORE.subprocess.run(
+                    ["systemctl", "is-active", unit],
+                    capture_output=True, text=True, timeout=3, check=False
+                )
+                return result.stdout.strip() or "unknown"
+            except Exception:
+                return "unknown"
+
+        mbpfan = state("mbpfan.service")
+        iatb = state("iatb-fan-controller.service")
+        if mbpfan == "active" and iatb == "active":
+            selected, message = "conflict", "Conflit : les deux services sont actifs."
+        elif iatb == "active":
+            selected, message = "iatb", "Service IATB actif."
+        elif mbpfan == "active":
+            selected, message = "mbpfan", "mbpfan actif."
+        else:
+            selected, message = "unknown", "Aucun contrôleur confirmé actif."
+        return {"controller": selected, "message": message,
+                "services": {"mbpfan.service": mbpfan,
+                             "iatb-fan-controller.service": iatb}}
+
     def switch_controller(self):
-        watchdog = CORE.watchdog_status()
+        watchdog = self.watchdog_status()
         current = watchdog.get("controller", "unknown")
         target = "mbpfan" if current in ("iatb", "conflict") else "iatb"
         label = "mbpfan" if target == "mbpfan" else "IATB"
@@ -451,7 +490,7 @@ class FanControlGUI(tk.Tk):
             if widget is not self.live: widget.destroy()
 
     def sync_hardware_config(self):
-        if CORE.watchdog_status().get("controller") != "iatb":
+        if self.watchdog_status().get("controller") != "iatb":
             return
         try:
             result = self.run_admin_action("sync")

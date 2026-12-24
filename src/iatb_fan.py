@@ -17,7 +17,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-VERSION = "0.4.0"
+VERSION = "0.4.1"
 BASE = Path.home() / ".config" / "iatb-fan"
 CURVE_PATH = BASE / "curve.json"
 RULES_PATH = BASE / "rules.json"

@@ -2,7 +2,7 @@ import gzip
 import sqlite3
 import tempfile
 import unittest
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 from src.iatb_fan import record_snapshot
@@ -56,6 +56,22 @@ class HistoryTests(unittest.TestCase):
             self.assertFalse(old_db.exists())
             with gzip.open(archive, "rb") as compressed:
                 self.assertEqual(compressed.read(), b"old database bytes")
+
+    def test_existing_archive_is_not_overwritten_or_source_deleted(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            directory = Path(temp_dir)
+            old_db = directory / "iatb-fan-2026-12-23.db"
+            archive = directory / "iatb-fan-2026-12-23.db.gz"
+            old_db.write_bytes(b"database")
+            archive.write_bytes(b"keep this archive")
+
+            record_snapshot(
+                self.sample(), directory,
+                datetime(2026, 12, 24, 0, 1, tzinfo=timezone.utc)
+            )
+
+            self.assertTrue(old_db.exists())
+            self.assertEqual(archive.read_bytes(), b"keep this archive")
 
 
 if __name__ == "__main__":

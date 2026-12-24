@@ -399,8 +399,6 @@ class FanControlGUI(tk.Tk):
         current = watchdog.get("controller", "unknown")
         target = "mbpfan" if current in ("iatb", "conflict") else "iatb"
         label = "mbpfan" if target == "mbpfan" else "IATB"
-        if not messagebox.askyesno("Changer le contrôleur", f"Transférer le contrôle des ventilateurs vers {label} ?"):
-            return
         self.switch_button.configure(state="disabled", text="BASCULE EN COURS…")
         self.update_idletasks()
         try:

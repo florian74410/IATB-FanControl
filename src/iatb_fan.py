@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import argparse
 import curses
+import gzip
 import json
 import logging
+import sqlite3
 import shutil
 import subprocess
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +22,7 @@ CURVE_PATH = BASE / "curve.json"
 RULES_PATH = BASE / "rules.json"
 LOG_DIR = Path.home() / ".local" / "state" / "iatb-fan"
 LOG_PATH = LOG_DIR / "iatb-fan.log"
+REPORT_DIR = Path.home() / "Documents" / "Rapport" / "IA-FanControl"
 FAN_SYSFS = Path("/sys/devices/platform/applesmc.768")
 
 
@@ -168,7 +172,7 @@ def status_data() -> dict[str, Any]:
         curve = load_json(CURVE_PATH)
         validate_curve(curve)
         curve_error = None
-    except (OSError, ValueError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError, sqlite3.Error, json.JSONDecodeError) as exc:
         curve, curve_error = {}, str(exc)
     temp = read_cpu_temperature()
     minimum, maximum = int(fan["min"] or 2000), int(fan["max"] or 6200)
@@ -181,12 +185,77 @@ def status_data() -> dict[str, Any]:
             "mbpfan": service_state("mbpfan"), "curve_error": curve_error}
 
 
+def record_snapshot(data: dict[str, Any], report_dir: Path = REPORT_DIR,
+                    now: datetime | None = None) -> Path:
+    """Enregistrer un relevé SQLite et compresser les bases des jours précédents."""
+    moment = now or datetime.now().astimezone()
+    report_dir.mkdir(parents=True, exist_ok=True)
+
+    # Archiver les bases terminées. Le fichier source n'est supprimé qu'après
+    # une compression réussie; un .gz déjà présent n'est jamais écrasé.
+    for old_db in sorted(report_dir.glob("iatb-fan-????-??-??.db")):
+        try:
+            old_day = datetime.strptime(old_db.stem.removeprefix("iatb-fan-"), "%Y-%m-%d").date()
+        except ValueError:
+            continue
+        if old_day >= moment.date():
+            continue
+        archive = old_db.with_suffix(old_db.suffix + ".gz")
+        if archive.exists():
+            continue
+        with old_db.open("rb") as source, gzip.open(archive, "wb") as target:
+            shutil.copyfileobj(source, target)
+        old_db.unlink()
+        logging.info("Base journalière archivée : %s", archive)
+
+    db_path = report_dir / f"iatb-fan-{moment:%Y-%m-%d}.db"
+    fan = data.get("fan", {})
+    with sqlite3.connect(db_path, timeout=5) as connection:
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS samples (
+                id INTEGER PRIMARY KEY,
+                timestamp TEXT NOT NULL,
+                cpu_temp_c REAL,
+                cpu_load_pct REAL,
+                fan_label TEXT,
+                fan_rpm INTEGER,
+                fan_min_rpm INTEGER,
+                fan_max_rpm INTEGER,
+                fan_output_rpm INTEGER,
+                fan_manual INTEGER,
+                mbpfan_state TEXT,
+                curve_percent REAL,
+                target_rpm INTEGER,
+                curve_segment TEXT,
+                curve_error TEXT
+            )
+        """)
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_samples_timestamp ON samples(timestamp)"
+        )
+        connection.execute("""
+            INSERT INTO samples (
+                timestamp, cpu_temp_c, cpu_load_pct, fan_label, fan_rpm,
+                fan_min_rpm, fan_max_rpm, fan_output_rpm, fan_manual,
+                mbpfan_state, curve_percent, target_rpm, curve_segment, curve_error
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            moment.isoformat(timespec="seconds"),
+            data.get("temperature"), data.get("load"), fan.get("label"),
+            fan.get("rpm"), fan.get("min"), fan.get("max"), fan.get("output"),
+            fan.get("manual"), data.get("mbpfan"), data.get("percent"),
+            data.get("target"), data.get("segment"), data.get("curve_error"),
+        ))
+    return db_path
+
+
 def fmt(value: Any, suffix: str = "") -> str:
     return "N/D" if value is None else f"{value}{suffix}"
 
 
 def cmd_status(_: argparse.Namespace) -> int:
     data = status_data()
+    history_path = record_snapshot(data)
     fan = data["fan"]
     temp = round(data["temperature"], 1) if data["temperature"] is not None else None
     load = round(data["load"], 1) if data["load"] is not None else None
@@ -203,6 +272,7 @@ def cmd_status(_: argparse.Namespace) -> int:
     print(f"Cible simulée    : {fmt(target, ' tr/min')}")
     if data["curve_error"]:
         print(f"Erreur courbe    : {data['curve_error']}")
+    print("Historique enregistré :", history_path)
     print("Aucune commande n'a été envoyée au ventilateur.")
     return 0
 
@@ -258,6 +328,12 @@ def cmd_dashboard(_: argparse.Namespace) -> int:
         screen.nodelay(True)
         while True:
             data = status_data()
+            try:
+                history_path = record_snapshot(data)
+                history_message = f"Historique : {history_path.name}"
+            except (OSError, sqlite3.Error) as exc:
+                history_message = f"ERREUR HISTORIQUE : {exc}"
+                logging.exception("Impossible d'enregistrer le relevé")
             fan = data["fan"]
             temp = round(data["temperature"], 1) if data["temperature"] is not None else None
             load = round(data["load"], 1) if data["load"] is not None else None
@@ -272,6 +348,7 @@ def cmd_dashboard(_: argparse.Namespace) -> int:
                 f"Cible calculée      : {fmt(target, ' tr/min')}",
                 f"Point de courbe     : {data['segment']}",
                 f"Service mbpfan      : {data['mbpfan']}",
+                history_message,
                 "",
                 "Aucune commande matérielle n'est envoyée.",
                 "Rafraîchissement ~1 s — Q pour quitter."

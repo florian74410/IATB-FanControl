@@ -27,18 +27,18 @@ CORE = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = CORE
 SPEC.loader.exec_module(CORE)
 
-BG = "#030a12"
-PANEL = "#061522"
-PANEL2 = "#0a2033"
-LINE = "#15506b"
-TEXT = "#e7f7ff"
-MUTED = "#9bb9cb"
-CYAN = "#20d9ff"
-BLUE = "#087cff"
-GREEN = "#43ff79"
-ORANGE = "#ffb43b"
-RED = "#ff344d"
-VIOLET = "#8b5cff"
+BG = "#02060d"
+PANEL = "#071421"
+PANEL2 = "#0b2031"
+LINE = "#1b6480"
+TEXT = "#e9f8ff"
+MUTED = "#8caabc"
+CYAN = "#25dcff"
+BLUE = "#0787ff"
+GREEN = "#45ff8a"
+ORANGE = "#ffad32"
+RED = "#ff3856"
+VIOLET = "#9471ff"
 GLASS = "#0a1a2a"
 CARBON = "#0b1119"
 FONT = ("DejaVu Sans", 10)
@@ -285,9 +285,13 @@ class FanControlGUI(tk.Tk):
 
         # Header: brand, machine identity, read-only status.
         header=tk.Frame(self,bg="#050d18",height=78,
-                        highlightbackground=CYAN,highlightthickness=1)
+                        highlightbackground=CYAN,highlightthickness=1,relief="ridge",bd=1)
         header.pack(fill="x",padx=8,pady=(8,3))
         header.pack_propagate(False)
+        # Layered metallic rail and subtle carbon etching across the header.
+        tk.Frame(header,bg="#0b2a3d",height=3).place(x=0,y=0,relwidth=1)
+        for xx in range(0,160,12):
+            tk.Frame(header,bg="#15202c",width=4).place(x=xx,y=4,height=70)
         brand=tk.Frame(header,bg="#050d18"); brand.pack(side="left",fill="y",padx=14)
         tk.Label(brand,text="◢",bg="#050d18",fg=RED,
                  font=("DejaVu Sans",22,"bold")).pack(side="left",padx=(0,8))
@@ -302,7 +306,8 @@ class FanControlGUI(tk.Tk):
                  padx=12,pady=8,highlightbackground=GREEN,highlightthickness=1)
         self.status_label.pack(side="right",padx=16)
 
-        nav=tk.Frame(self,bg=BG); nav.pack(fill="x",padx=12,pady=(3,5))
+        nav=tk.Frame(self,bg="#040b14",highlightbackground="#12354b",highlightthickness=1,relief="ridge",bd=1)
+        nav.pack(fill="x",padx=12,pady=(3,5))
         self.nav_buttons={}
         for label,page in [("∿  LIVE","LIVE"),("▤  HISTORIQUE DB","DB"),
                            ("⚙  RÈGLES","RULES"),("☷  RÉGLAGES","SETTINGS")]:
@@ -311,8 +316,9 @@ class FanControlGUI(tk.Tk):
             self.nav_buttons[page]=btn
 
         # Reserve bottom strips first so the main instrument panels get all remaining height.
-        self.bottom=tk.Frame(self,bg="#050d18",highlightbackground=CYAN,highlightthickness=1)
+        self.bottom=tk.Frame(self,bg="#050d18",highlightbackground=CYAN,highlightthickness=1,relief="ridge",bd=1)
         self.bottom.pack(fill="x",side="bottom",padx=8,pady=(3,7))
+        tk.Frame(self.bottom,bg="#0e3146",height=3).place(x=0,y=0,relwidth=1)
         tk.Label(self.bottom,text="☷  SÉLECTION COURBE / RÈGLES",bg="#050d18",
                  fg=CYAN,font=("DejaVu Sans",9,"bold")).pack(side="left",padx=(12,8),pady=12)
         self.profile=ttk.Combobox(self.bottom,state="readonly",

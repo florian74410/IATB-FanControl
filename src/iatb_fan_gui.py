@@ -401,14 +401,6 @@ class FanControlGUI(tk.Tk):
                 return CORE.watchdog_status()
         except Exception:
             pass
-        status_file = Path("/run/iatb-fan/watchdog-status.json")
-        try:
-            data = json.loads(status_file.read_text(encoding="utf-8"))
-            if isinstance(data, dict) and data.get("controller") in ("iatb", "mbpfan", "conflict"):
-                return data
-        except (OSError, ValueError, TypeError):
-            pass
-
         def state(unit):
             try:
                 result = CORE.subprocess.run(

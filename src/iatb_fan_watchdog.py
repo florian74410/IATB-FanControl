@@ -49,8 +49,9 @@ def hardware_writes_enabled() -> bool:
 def collect_status(runner: Callable = subprocess.run) -> dict:
     mbpfan = systemd_state("mbpfan.service", runner)
     controller = systemd_state("iatb-fan-controller.service", runner)
+    writes_enabled = hardware_writes_enabled()
     recovery_attempted = False
-    if mbpfan == "inactive" and controller == "inactive":
+    if mbpfan == "inactive" and (controller == "inactive" or not writes_enabled):
         try:
             runner(["systemctl", "start", "mbpfan.service"],
                    capture_output=True, text=True, timeout=10, check=False)

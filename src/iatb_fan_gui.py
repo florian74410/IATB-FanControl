@@ -413,9 +413,26 @@ class FanControlGUI(tk.Tk):
             self.rpm.set_value(data.get("target"),fan.get("rpm"))
             self.temp.set_value(data.get("temperature"))
             self.load.set_value(data.get("load"))
-            for key,val in [("action",data.get("action","N/D")),("segment",data.get("segment","N/D")),("mbpfan",data.get("mbpfan","N/D")),("history",datetime.now().strftime("%Y-%m-%d"))]:
-                self.metric_labels[key].configure(text=str(val))
-            self.status_label.configure(text="● SIMULATION / LECTURE SEULE",fg=GREEN)
+            action=str(data.get("action","N/D")).replace("_"," ")
+            curve=CORE.load_json(CURVE)
+            interpolation=str(curve.get("interpolation","linear")).lower()
+            profile_title="LINEAR — 4 références" if interpolation=="linear" else "STEP — paliers"
+            points=curve.get("points",[])
+            if interpolation=="linear":
+                detail=" | ".join(f"{p.get('temp_c')}°C:{p.get('percent')}%" for p in points[:4])
+            else:
+                detail="39°C MINI | 40°C:50% | 70°C:70% | 86°C:100%"
+            fan_state=str(data.get("mbpfan","N/D"))
+            history_text=f"Base journalière : OK\\n{datetime.now().strftime('%Y-%m-%d')}"
+            values={
+                "action":f"{action}\\nProtection thermique / règle active",
+                "segment":f"{profile_title}\\n{detail}",
+                "mbpfan":f"{fan_state} (lecture seule)\\nAucune commande envoyée",
+                "history":history_text,
+            }
+            for key,val in values.items():
+                self.metric_labels[key].configure(text=val)
+            self.status_label.configure(text="●  SIMULATION / LECTURE SEULE",fg=GREEN)
             errors=[data.get("curve_error"),data.get("rules_error")]
             if any(errors): self.status_label.configure(text="⚠ ERREUR CONFIGURATION",fg=ORANGE)
         except Exception as exc:

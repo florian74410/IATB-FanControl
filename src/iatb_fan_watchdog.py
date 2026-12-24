@@ -49,6 +49,16 @@ def hardware_writes_enabled() -> bool:
 def collect_status(runner: Callable = subprocess.run) -> dict:
     mbpfan = systemd_state("mbpfan.service", runner)
     controller = systemd_state("iatb-fan-controller.service", runner)
+    recovery_attempted = False
+    if mbpfan == "inactive" and controller == "inactive":
+        try:
+            runner(["systemctl", "start", "mbpfan.service"],
+                   capture_output=True, text=True, timeout=10, check=False)
+            recovery_attempted = True
+            mbpfan = systemd_state("mbpfan.service", runner)
+            controller = systemd_state("iatb-fan-controller.service", runner)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
     writes_enabled = hardware_writes_enabled()
     selected = "unknown"
     message = "Aucun contrôleur confirmé actif."
@@ -78,7 +88,8 @@ def collect_status(runner: Callable = subprocess.run) -> dict:
             "iatb-fan-controller.service": controller,
         },
         "handover_ready": selected == "iatb",
-        "message": message,
+        "recovery_attempted": recovery_attempted,
+        "message": message if not recovery_attempted or mbpfan == "active" else "ATTENTION : aucun contrôleur actif et la reprise mbpfan a échoué.",
     }
 
 def publish_status(status: dict, state_file: Path = STATE_FILE) -> None:

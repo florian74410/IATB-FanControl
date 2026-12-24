@@ -45,8 +45,8 @@ case "$ACTION" in
   install|watchdog)
     install_files
     systemctl enable --now iatb-fan-watchdog.service
-    systemctl start mbpfan.service
-    echo "Watchdog actif. Contrôleur actuel : $(systemctl is-active mbpfan.service || true)."
+    if ! systemctl is-active --quiet iatb-fan-controller.service; then systemctl start mbpfan.service; fi
+    echo "Watchdog actif. Contrôleur actuel : $(systemctl is-active iatb-fan-controller.service || systemctl is-active mbpfan.service || true)."
     ;;
   iatb)
     install_files
@@ -69,6 +69,7 @@ case "$ACTION" in
   mbpfan)
     install_files
     set_mode disabled
+    systemctl disable iatb-fan-controller.service || true
     systemctl stop iatb-fan-controller.service || true
     systemctl start mbpfan.service
     systemctl enable --now iatb-fan-watchdog.service

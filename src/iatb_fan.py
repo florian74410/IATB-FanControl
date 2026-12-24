@@ -417,7 +417,7 @@ def cmd_curve_show(_: argparse.Namespace) -> int:
 
 def cmd_rules_show(_: argparse.Namespace) -> int:
     print(json.dumps(load_json(RULES_PATH), ensure_ascii=False, indent=2))
-    print("\\nPriorité simulée : THERMAL_MAX > THERMAL_GUARD > POWERFUL > LOW_IDLE > CURVE")
+    print("\nPriorité simulée : THERMAL_MAX > THERMAL_GUARD > POWERFUL > LOW_IDLE > CURVE")
     return 0
 
 

@@ -60,7 +60,6 @@ def collect_status(runner: Callable = subprocess.run) -> dict:
             controller = systemd_state("iatb-fan-controller.service", runner)
         except (OSError, subprocess.TimeoutExpired):
             pass
-    writes_enabled = hardware_writes_enabled()
     selected = "unknown"
     message = "Aucun contrôleur confirmé actif."
     if mbpfan == "active" and controller == "active":

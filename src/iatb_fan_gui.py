@@ -77,13 +77,20 @@ class Gauge(tk.Canvas):
                     tx, ty = cx + r * .64 * math.cos(angle), cy - r * .64 * math.sin(angle)
                     self.create_text(tx, ty, text=str(val), fill=TEXT if val in (2000,6200,7000) else MUTED, font=("DejaVu Sans", max(7, int(min(w,h)/42))))
             val = max(0, min(7000, float(self.value)))
-            angle = math.radians(start - val / 7000 * extent)
-            px, py = cx + r * .9 * math.cos(angle), cy - r * .9 * math.sin(angle)
-            self.create_line(cx, cy, px, py, fill=CYAN, width=max(2, int(w/130)), capstyle=tk.ROUND)
-            self.create_oval(cx-5, cy-5, cx+5, cy+5, fill=CYAN, outline="")
-            self.create_text(cx, cy + r*.23, text=f"{int(val):,}".replace(",", " "), fill=TEXT, font=("DejaVu Sans", max(15, int(min(w,h)/12)), "bold"))
-            self.create_text(cx, cy + r*.48, text="RPM SIMULÉS", fill=MUTED, font=FONT)
-            self.create_text(18, h-18, anchor="sw", text=f"Mesuré : {self.actual if self.actual is not None else 'N/D'} RPM", fill=MUTED, font=FONT)
+            # Segmented luminous arc follows the simulated RPM value (no classic needle).
+            for led in range(101):
+                led_value = led * 70
+                angle = math.radians(180 - (led_value / 7000) * 180)
+                rr = r * .89
+                lx, ly = cx + rr * math.cos(angle), cy - rr * math.sin(angle)
+                active = led_value <= val
+                color = RED if led_value >= 6200 else ORANGE if led_value >= 5000 else GREEN if led_value >= 2000 else BLUE
+                radius = max(1.3, min(w,h) / 170) if active else max(0.7, min(w,h) / 260)
+                self.create_oval(lx-radius,ly-radius,lx+radius,ly+radius,fill=color if active else "#16384d",outline="")
+            self.create_text(cx, cy + r*.19, text=f"{int(val):,}".replace(",", " "), fill=TEXT, font=("DejaVu Sans", max(18, int(min(w,h)/10)), "bold"))
+            self.create_text(cx, cy + r*.42, text="RPM", fill=CYAN, font=("DejaVu Sans", max(12, int(min(w,h)/19)), "bold"))
+            self.create_text(cx, cy + r*.58, text="RPM SIMULÉS", fill=MUTED, font=FONT)
+            self.create_text(18, h-18, anchor="sw", text=f"RPM mesurés (lecture) : {self.actual if self.actual is not None else 'N/D'} RPM", fill=MUTED, font=FONT)
         else:
             self.create_text(18, 15, anchor="nw", text="TEMPÉRATURE CPU", fill=CYAN, font=("DejaVu Sans", 10, "bold"))
             top, bottom = 48, h - 28
@@ -113,7 +120,8 @@ class LoadBar(tk.Canvas):
         self.value=0
         self.bind("<Configure>",lambda _e:self.draw())
     def set_value(self,value):
-        self.value=max(0,min(120,float(value or 0))); self.draw()
+        # CPU utilization is physically bounded at 100%; the extension is reserved for frequency boost metadata.
+        self.value=max(0,min(100,float(value or 0))); self.draw()
     def draw(self):
         self.delete("all"); w=max(100,self.winfo_width()); h=max(70,self.winfo_height())
         self.create_text(18,14,anchor="nw",text="CHARGE CPU",fill=CYAN,font=("DejaVu Sans",10,"bold"))
@@ -122,6 +130,11 @@ class LoadBar(tk.Canvas):
         for a,b,color in [(0,50,BLUE),(50,80,GREEN),(80,100,RED)]:
             x1=left+span*a/120; x2=left+span*b/120
             self.create_rectangle(x1,y-height/2,x2,y+height/2,fill=color,outline="")
+        # Hatched visual extension is explicitly not CPU load: boost frequency data is not yet available.
+        x100=left+span*100/120
+        self.create_rectangle(x100,y-height/2,right,y+height/2,fill="#25101b",outline=RED,width=1)
+        for xx in range(int(x100-10),int(right+height),12):
+            self.create_line(xx,y+height/2,xx+height, y-height/2,fill="#8d293a",width=2)
         self.create_rectangle(left,y-height/2,right,y+height/2,outline=LINE)
         for pct in range(0,101,10):
             x=left+span*pct/120
@@ -130,7 +143,7 @@ class LoadBar(tk.Canvas):
         # Turbo is shown as a distinct extension from 100% to 120%.
         x100=left+span*100/120
         self.create_text(x100,y-height/2-9,text="MAX",anchor="s",fill=RED,font=("DejaVu Sans",8,"bold"))
-        self.create_text(right,y-height/2-9,text="BOOST +120%",anchor="se",fill=ORANGE,font=("DejaVu Sans",8,"bold"))
+        self.create_text(right,y-height/2-9,text="BOOST FRÉQUENCE : N/D",anchor="se",fill=ORANGE,font=("DejaVu Sans",8,"bold"))
         marker=left+span*self.value/120
         self.create_line(marker,y-height/2-7,marker,y+height/2+8,fill=TEXT,width=2)
         self.create_text(right,14,anchor="ne",text=f"{self.value:.1f} %",fill=TEXT,font=("DejaVu Sans",13,"bold"))

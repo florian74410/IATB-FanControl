@@ -1,0 +1,34 @@
+{
+  "name": "MacBookPro8,1 - règles thermiques",
+  "mode": "simulation",
+  "poll_interval_seconds": 1,
+  "low_idle": {
+    "enabled": true,
+    "activate_below_cpu_percent": 20,
+    "deactivate_above_cpu_percent": 25,
+    "target_rpm": 2000
+  },
+  "powerful": {
+    "enabled": true,
+    "activate_above_cpu_percent": 90,
+    "deactivate_below_cpu_percent": 80,
+    "target_percent": 85
+  },
+  "thermal_guard": {
+    "enabled": true,
+    "activate_at_celsius": 70,
+    "clear_below_celsius": 65,
+    "clear_after_seconds": 10,
+    "minimum_target_percent": 70
+  },
+  "thermal_max": {
+    "enabled": true,
+    "activate_at_celsius": 86,
+    "clear_below_celsius": 82,
+    "clear_after_seconds": 10,
+    "target_percent": 100
+  },
+  "zero_rpm": {
+    "enabled": false
+  }
+}

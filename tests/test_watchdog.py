@@ -70,7 +70,7 @@ class WatchdogTests(unittest.TestCase):
                 return subprocess.CompletedProcess(args, 0, stdout="", stderr="")
             state = states.get(unit, "unknown")
             return subprocess.CompletedProcess(args, 0 if state == "active" else 3,
-                                               stdout=state + "\\n", stderr="")
+                                               stdout=state + "\n", stderr="")
         with patch.object(watchdog, "ENV_FILE", Path("/nonexistent/iatb-fan-controller.env")):
             data = watchdog.collect_status(runner)
         self.assertIn(["systemctl", "start", "mbpfan.service"], calls)

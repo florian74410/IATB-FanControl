@@ -364,11 +364,11 @@ class FanControlGUI(tk.Tk):
         local = Path(__file__).resolve().parent.parent / "scripts" / "iatb-fan-admin.sh"
         installed = Path("/usr/local/lib/iatb-fan/iatb-fan-admin.sh")
         known_checkout = Path.home() / "Projets" / "IATB-FanControl-source" / "scripts" / "iatb-fan-admin.sh"
-        if installed.exists():
-            return installed
         if local.exists():
             return local
-        return known_checkout
+        if known_checkout.exists():
+            return known_checkout
+        return installed if installed.exists() else local
 
     def run_admin_action(self, action):
         helper = self.admin_script()

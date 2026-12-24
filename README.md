@@ -13,7 +13,7 @@ Petit outil Python 3 pour surveiller les températures et simuler une courbe de 
 ## Installation
 
 ```bash
-./install.sh
+bash install.sh
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
@@ -38,4 +38,4 @@ Quitter le tableau de bord avec `q`.
 
 Les pourcentages sont appliqués au maximum nominal puis limités à la plage matérielle constatée. La courbe est interpolée linéairement entre 30, 50, 70 et 86 °C. Sous 30 °C, la cible simulée reste au minimum matériel.
 
-La commande `factory` sera ajoutée seulement avec une procédure de restauration vérifiée : il ne faut pas utiliser une restauration automatique qui écraserait une configuration utilisateur sans confirmation.
+La commande `factory` n'est pas encore présente dans cette version : elle sera ajoutée avec une procédure de restauration vérifiée, afin de ne pas écraser une configuration utilisateur sans confirmation.

@@ -17,9 +17,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
-VERSION = "2.0.0-prototype"
+VERSION = "2.1.0"
 STATE_DIR = Path("/run/iatb-fan")
 STATE_FILE = STATE_DIR / "watchdog-status.json"
+ENV_FILE = Path("/etc/iatb-fan/controller.env")
 POLL_SECONDS = 2
 
 def systemd_state(unit: str, runner: Callable = subprocess.run) -> str:
@@ -35,41 +36,50 @@ def systemd_state(unit: str, runner: Callable = subprocess.run) -> str:
         return "unknown"
 
 
+def hardware_writes_enabled() -> bool:
+    try:
+        for line in ENV_FILE.read_text(encoding="utf-8").splitlines():
+            if line.strip() == "IATB_FAN_HARDWARE_WRITES=enabled":
+                return True
+    except OSError:
+        pass
+    return False
+
+
 def collect_status(runner: Callable = subprocess.run) -> dict:
     mbpfan = systemd_state("mbpfan.service", runner)
     controller = systemd_state("iatb-fan-controller.service", runner)
-    watchdog = {
+    writes_enabled = hardware_writes_enabled()
+    selected = "unknown"
+    message = "Aucun contrôleur confirmé actif."
+    if mbpfan == "active" and controller == "active":
+        selected = "conflict"
+        message = "CONFLIT : mbpfan et IATB sont actifs simultanément."
+    elif controller == "active" and writes_enabled and mbpfan != "active":
+        selected = "iatb"
+        message = "IATB pilote les ventilateurs."
+    elif mbpfan == "active" and controller != "active":
+        selected = "mbpfan"
+        message = "mbpfan pilote les ventilateurs."
+    elif controller == "active" and not writes_enabled:
+        selected = "unknown"
+        message = "Le service IATB est lancé mais les écritures matérielles sont désactivées."
+    elif mbpfan != "active" and controller != "active":
+        message = "ATTENTION : aucun contrôleur actif."
+    return {
         "schema": 1,
         "version": VERSION,
         "timestamp": datetime.now(timezone.utc).isoformat(),
-        "requested_mode": "simulation",
-        "hardware_writes_enabled": False,
-        "controller": "mbpfan" if mbpfan == "active" else "unknown",
+        "requested_mode": "hardware" if selected == "iatb" else "mbpfan" if selected == "mbpfan" else "unknown",
+        "hardware_writes_enabled": bool(writes_enabled and selected == "iatb"),
+        "controller": selected,
         "services": {
             "mbpfan.service": mbpfan,
             "iatb-fan-controller.service": controller,
         },
-        "handover_ready": False,
-        "message": (
-            "Surveillance en lecture seule : mbpfan reste maître. "
-            "Le transfert matériel est verrouillé jusqu'à validation du contrôleur."
-        ),
+        "handover_ready": selected == "iatb",
+        "message": message,
     }
-    # Two active services is surfaced as a conflict even though this prototype
-    # never attempts to change either service.
-    if mbpfan == "active" and controller == "active":
-        watchdog["message"] = (
-            "CONFLIT POTENTIEL : mbpfan et le contrôleur IATB sont actifs. "
-            "Aucune action automatique n'a été effectuée."
-        )
-        watchdog["controller"] = "conflict"
-    elif mbpfan != "active":
-        watchdog["message"] = (
-            "ATTENTION : mbpfan n'est pas confirmé actif. "
-            "Ce prototype n'effectue aucune bascule automatique."
-        )
-    return watchdog
-
 
 def publish_status(status: dict, state_file: Path = STATE_FILE) -> None:
     """Atomically publish a status document; retain no partial JSON on interruption."""

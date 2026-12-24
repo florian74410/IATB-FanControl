@@ -112,3 +112,22 @@ sudo systemctl daemon-reload
 ```
 
 L'installation de ce watchdog ne remplace pas l'application GUI : `iatb-fan-gui` reste la commande habituelle.
+
+
+## Contrôleur v2 — service préparatoire et garde-fous
+
+La branche ajoute maintenant un backend séparé `src/iatb_fan_controller.py`, des hooks systemd de transfert `scripts/iatb-fan-handover.sh`, un service `iatb-fan-controller.service` et des tests unitaires dédiés.
+
+**Les écritures SMC restent désactivées par défaut.** L'installation copie une configuration indépendante dans `/etc/iatb-fan/`, sans écraser les réglages de la GUI dans le dossier utilisateur. Le service peut d'abord être installé et testé en lecture seule :
+
+```bash
+python3 -m py_compile src/*.py
+python3 -m unittest discover -s tests -v
+sudo bash install-controller-service.sh
+systemctl cat iatb-fan-controller.service
+systemctl is-active mbpfan.service
+```
+
+Le transfert matériel est conditionné à la variable explicite `IATB_FAN_HARDWARE_WRITES=enabled` dans `/etc/iatb-fan/controller.env`. Quand elle est activée, le hook de démarrage vérifie les attributs SMC puis arrête `mbpfan`; le contrôleur refuse d'écrire si `mbpfan` est toujours actif. À l'arrêt du service, le hook remet `fan1_manual` en mode automatique puis démarre et vérifie `mbpfan`.
+
+**Ne pas activer les écritures avant d'avoir exécuté les tests et vérifié le service sur le Mac concerné.** La reprise est gérée par les hooks systemd pour les arrêts traités par systemd ; elle ne peut pas être garantie si le système d'exploitation ou systemd lui-même se bloque, ni si le matériel refuse toute écriture SMC. Le watchdog actuel signale les états mais ne réalise pas encore une récupération indépendante. Le statut du contrôleur est publié dans `/run/iatb-fan/controller-status.json`.

@@ -10,7 +10,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import shutil
 import subprocess
 import sys
 import time
@@ -22,8 +21,6 @@ VERSION = "2.0.0-prototype"
 STATE_DIR = Path("/run/iatb-fan")
 STATE_FILE = STATE_DIR / "watchdog-status.json"
 POLL_SECONDS = 2
-SERVICES = ("mbpfan.service", "iatb-fan-controller.service")
-
 
 def systemd_state(unit: str, runner: Callable = subprocess.run) -> str:
     """Return systemd's observed state; failures are explicit, never assumed inactive."""
@@ -61,11 +58,11 @@ def collect_status(runner: Callable = subprocess.run) -> dict:
     # Two active services is surfaced as a conflict even though this prototype
     # never attempts to change either service.
     if mbpfan == "active" and controller == "active":
-        status["message"] = (
+        watchdog["message"] = (
             "CONFLIT POTENTIEL : mbpfan et le contrôleur IATB sont actifs. "
             "Aucune action automatique n'a été effectuée."
         )
-        status["controller"] = "conflict"
+        watchdog["controller"] = "conflict"
     elif mbpfan != "active":
         status["message"] = (
             "ATTENTION : mbpfan n'est pas confirmé actif. "

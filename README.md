@@ -1,6 +1,6 @@
 # IATB-FanControl
 
-Petit outil Python 3 (bibliothèque standard uniquement) pour surveiller les températures et simuler une courbe de ventilation sur Linux, notamment MacBookPro8,1. Version actuelle : 0.2.0.
+Petit outil Python 3 (bibliothèque standard uniquement) pour surveiller les températures et simuler une courbe de ventilation sur Linux, notamment MacBookPro8,1. Version actuelle : 0.3.0.
 
 ## Sécurité — version initiale
 
@@ -34,8 +34,12 @@ Quitter le tableau de bord avec `q`. Le tableau de bord enregistre un relevé à
 
 - `~/.config/iatb-fan/curve.json` : courbe simulée.
 - `~/.config/iatb-fan/rules.json` : seuils documentés.
-- `~/.local/state/iatb-fan/iatb-fan.log` : journal local.\n- `~/Documents/Rapport/IA-FanControl/iatb-fan-AAAA-MM-JJ.db` : base SQLite quotidienne.\n- `~/Documents/Rapport/IA-FanControl/iatb-fan-AAAA-MM-JJ.db.gz` : archive compressée des journées terminées.
+- `~/.local/state/iatb-fan/iatb-fan.log` : journal local.
+- `~/Documents/Rapport/IA-FanControl/iatb-fan-AAAA-MM-JJ.db` : base SQLite quotidienne.
+- `~/Documents/Rapport/IA-FanControl/iatb-fan-AAAA-MM-JJ.db.gz` : archive compressée des journées terminées.
 
 Les pourcentages sont appliqués au maximum nominal puis limités à la plage matérielle constatée. La courbe est interpolée linéairement entre 30, 50, 70 et 86 °C. Sous 30 °C, la cible simulée reste au minimum matériel.
 
-Les bases quotidiennes contiennent l'horodatage, température CPU, charge CPU, RPM mesurés, limites matérielles, valeurs sysfs lues, état de `mbpfan`, pourcentage et RPM simulés, segment de courbe et erreurs de configuration. Au premier relevé d'un nouveau jour, les anciennes bases `.db` sont compressées en `.db.gz`; le fichier original n'est supprimé qu'après une compression réussie. Si une archive portant le même nom existe déjà, elle n'est pas écrasée et la base source est conservée. Aucun service supplémentaire n'est installé : la collecte tourne seulement quand `dashboard` est ouvert, plus les relevés ponctuels de `status`.\n\nLa commande `factory` n'est pas encore présente dans cette version : elle sera ajoutée avec une procédure de restauration vérifiée, afin de ne pas écraser une configuration utilisateur sans confirmation.
+Les bases quotidiennes contiennent l'horodatage, température CPU, charge CPU, RPM mesurés, limites matérielles, valeurs sysfs lues, état de `mbpfan`, pourcentage et RPM simulés, segment de courbe et erreurs de configuration. Au premier relevé d'un nouveau jour, les anciennes bases `.db` sont compressées en `.db.gz`; le fichier original n'est supprimé qu'après une compression réussie. Si une archive portant le même nom existe déjà, elle n'est pas écrasée et la base source est conservée. Aucun service supplémentaire n'est installé : la collecte tourne seulement quand `dashboard` est ouvert, plus les relevés ponctuels de `status`.
+
+La commande `factory` n'est pas encore présente dans cette version : elle sera ajoutée avec une procédure de restauration vérifiée, afin de ne pas écraser une configuration utilisateur sans confirmation.
